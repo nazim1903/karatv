@@ -1,7 +1,10 @@
+import { Keyboard } from "@/components/keyboard";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { ChannelLogo, Poster } from "@/components/tv";
-import { CHANNELS, TITLES, getNowNext } from "@/lib/data";
+import { ChannelLogo, Poster, VodPoster } from "@/components/tv";
+import { TITLES, getNowNext } from "@/lib/data";
+import { chosenGroupIds, useChannels, useGroupChoice } from "@/lib/channels";
+import { cleanTitle, useAllTitles, useCategories, type FilmItem, type SeriesItem } from "@/lib/vod";
 import { useNow } from "@/lib/use-now";
 
 export const Route = createFileRoute("/search")({
@@ -18,36 +21,42 @@ export const Route = createFileRoute("/search")({
   component: Search,
 });
 
-const KEYS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890".split("");
-
+// Turkish letters too, so "Çocuk" or "Şov" can be typed
 function Search() {
   const [q, setQ] = useState("");
   const now = useNow();
-  const term = q.trim().toLowerCase();
-  const chans = term ? CHANNELS.filter((c) => c.name.toLowerCase().includes(term) || (getNowNext(c, now).now?.title.toLowerCase().includes(term) ?? false)) : [];
-  const titles = term ? TITLES.filter((t) => t.title.toLowerCase().includes(term) || t.genre.toLowerCase().includes(term)) : [];
+  const { channels, account, source } = useChannels();
+  const live = source === "live";
+  // films and series: the full lists load the first time you search (a few seconds)
+  const searching = live && q.trim().length >= 2;
+  const films = useAllTitles(account, "films", searching);
+  const series = useAllTitles(account, "series", searching);
+  const filmCats = useCategories(account, "films");
+  const seriesCats = useCategories(account, "series");
+  const filmOn = chosenGroupIds(filmCats.data ?? [], useGroupChoice("films"), "films");
+  const seriesOn = chosenGroupIds(seriesCats.data ?? [], useGroupChoice("series"), "series");
+  const term = q.trim().toLocaleLowerCase("tr");
+  const has = (s: string | undefined) => (s ?? "").toLocaleLowerCase("tr").includes(term);
+  const chans = term ? channels.filter((c) => has(c.name) || has(getNowNext(c, now).now?.title)).slice(0, 60) : [];
+  const titles = term && !live ? TITLES.filter((t) => t.title.toLowerCase().includes(term) || t.genre.toLowerCase().includes(term)) : [];
+  const vod: (FilmItem | SeriesItem)[] = searching
+    ? [
+        ...(series.data ?? []).filter((t) => seriesOn.has(t.categoryId) && has(t.name)),
+        ...(films.data ?? []).filter((t) => filmOn.has(t.categoryId) && has(t.name)),
+      ].slice(0, 40)
+    : [];
+  const vodLoading = searching && (films.isPending || series.isPending);
 
-  const key = "tv-focus-flat grid h-16 place-items-center rounded-xl bg-secondary text-3xl font-bold";
   return (
     <div className="flex h-screen gap-12 p-12">
       <div className="w-[34rem] shrink-0">
         <h1 className="mb-6 text-4xl font-black">Search</h1>
-        <div className="mb-6 flex h-20 items-center rounded-2xl border-2 border-input bg-card px-6 text-4xl font-semibold">
-          {q || <span className="text-muted-foreground">Type a name…</span>}
-          <span className="ml-1 h-10 w-1 animate-pulse bg-primary" />
-        </div>
-        <div className="grid grid-cols-6 gap-3">
-          {KEYS.map((k, i) => (
-            <button key={k} data-nav {...(i === 0 ? { "data-autofocus": "" } : {})} className={key} onClick={() => setQ((v) => v + k)}>{k}</button>
-          ))}
-          <button data-nav className={`${key} col-span-3 text-2xl`} onClick={() => setQ((v) => v + " ")}>Space</button>
-          <button data-nav className={`${key} col-span-2 text-2xl`} onClick={() => setQ((v) => v.slice(0, -1))}>⌫ Delete</button>
-          <button data-nav className={`${key} text-2xl`} onClick={() => setQ("")}>Clear</button>
-        </div>
+        <Keyboard value={q} onChange={setQ} />
       </div>
       <div className="no-scrollbar min-w-0 flex-1 overflow-y-auto pt-24">
         {!term && <p className="text-3xl text-muted-foreground">Results appear here as you type.</p>}
-        {term && chans.length + titles.length === 0 && <p className="text-3xl text-muted-foreground">Nothing found for “{q}”.</p>}
+        {term && chans.length + titles.length + vod.length === 0 && !vodLoading && <p className="text-3xl text-muted-foreground">Nothing found for “{q}”.</p>}
+        {live && term.length === 1 && <p className="mb-6 text-2xl text-muted-foreground">Type one more letter to search films and series too.</p>}
         {chans.length > 0 && <h2 className="mb-4 text-3xl font-bold">Channels</h2>}
         <div className="mb-10 grid grid-cols-2 gap-5">
           {chans.map((c) => (
@@ -55,8 +64,19 @@ function Search() {
               <ChannelLogo ch={c} size="sm" />
               <div className="min-w-0">
                 <div className="truncate text-2xl font-bold">{c.name}</div>
-                <div className="truncate text-xl text-muted-foreground">{getNowNext(c, now).now?.title}</div>
+                <div className="truncate text-xl text-muted-foreground">{getNowNext(c, now).now?.title ?? c.group}</div>
               </div>
+            </Link>
+          ))}
+        </div>
+        {vodLoading && <p className="mb-6 text-2xl text-muted-foreground">Searching films and series…</p>}
+        {vod.length > 0 && <h2 className="mb-4 text-3xl font-bold">Films & series</h2>}
+        <div className="mb-10 grid grid-cols-5 gap-6 p-2">
+          {vod.map((t) => (
+            <Link key={`${t.kind}-${t.id}`} to="/movies/$id" params={{ id: `${t.kind === "film" ? "f" : "s"}-${t.id}` }} data-nav className="tv-focus rounded-2xl">
+              <VodPoster name={cleanTitle(t.name)} poster={t.poster} />
+              <div className="mt-2 truncate text-xl font-semibold">{cleanTitle(t.name)}</div>
+              <div className="text-lg text-muted-foreground">{t.kind === "film" ? "Film" : "Series"}{t.year ? ` · ${t.year}` : ""}</div>
             </Link>
           ))}
         </div>

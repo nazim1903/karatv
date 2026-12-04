@@ -1,0 +1,185 @@
+import { useEffect, useRef, useState } from "react";
+
+/**
+ * Plays one live stream (HLS) full screen.
+ *
+ * The subscription allows one stream at a time, so a stream is always closed completely
+ * before the next one opens, and a channel only starts once zapping has paused for a moment
+ * (pressing ▲ five times opens one stream, not five).
+ */
+
+/** How the picture fills the screen. */
+export const ASPECTS = ["fit", "fill", "stretch", "16:9", "4:3"] as const;
+export type Aspect = (typeof ASPECTS)[number];
+export const ASPECT_LABELS: Record<Aspect, string> = {
+  fit: "Fit · whole picture",
+  fill: "Fill · zoomed, no bars",
+  stretch: "Stretch · full screen",
+  "16:9": "16:9 widescreen",
+  "4:3": "4:3",
+};
+const ASPECT_KEY = "sofatv-aspect";
+export function savedAspect(): Aspect {
+  try {
+    const v = localStorage.getItem(ASPECT_KEY);
+    return (ASPECTS as readonly string[]).includes(v ?? "") ? (v as Aspect) : "fit";
+  } catch {
+    return "fit";
+  }
+}
+export function saveAspect(a: Aspect) {
+  try {
+    localStorage.setItem(ASPECT_KEY, a);
+  } catch {
+    /* not kept */
+  }
+}
+
+/** 16:9 / 4:3: the largest box of that shape that fits the screen, with the picture stretched into it. */
+export function videoBoxStyle(aspect: Aspect) {
+  const ratio = aspect === "16:9" ? 16 / 9 : aspect === "4:3" ? 4 / 3 : null;
+  const box = ratio
+    ? { width: `min(100vw, ${100 * ratio}vh)`, height: `min(100vh, ${100 / ratio}vw)` }
+    : { width: "100%", height: "100%" };
+  const objectFit: "cover" | "contain" | "fill" = aspect === "fill" ? "cover" : aspect === "fit" ? "contain" : "fill";
+  return { ...box, objectFit };
+}
+
+export type VideoState = { kind: "starting" } | { kind: "playing" } | { kind: "error"; message: string };
+
+const ZAP_DELAY_MS = 450;
+
+function explain(details: string, code: number | undefined): string {
+  if (code === 401 || code === 403 || code === 458 || code === 509)
+    return "The provider refused the stream. Is something else playing on your subscription right now?";
+  if (code === 404) return "This channel is not available at the moment.";
+  if (details.includes("manifest")) return "The channel did not answer. It may be off air.";
+  return "The picture stopped. Press OK to try again.";
+}
+
+const VOLUME_KEY = "sofatv-volume";
+export function savedVolume(): { volume: number; muted: boolean } {
+  try {
+    const v = JSON.parse(localStorage.getItem(VOLUME_KEY) ?? "null") as { volume?: number; muted?: boolean } | null;
+    const volume = typeof v?.volume === "number" && v.volume >= 0 && v.volume <= 1 ? v.volume : 1;
+    return { volume, muted: v?.muted === true };
+  } catch {
+    return { volume: 1, muted: false };
+  }
+}
+export function saveVolume(volume: number, muted: boolean) {
+  try {
+    localStorage.setItem(VOLUME_KEY, JSON.stringify({ volume, muted }));
+  } catch {
+    /* not kept */
+  }
+}
+
+export function LiveVideo({
+  src,
+  onState,
+  aspect = "fit",
+  volume = 1,
+  muted = false,
+  onForcedMute,
+}: {
+  src: string;
+  onState: (s: VideoState) => void;
+  aspect?: Aspect;
+  volume?: number;
+  muted?: boolean;
+  /** the browser refused to start with sound, so the stream started muted */
+  onForcedMute?: () => void;
+}) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [attempt, setAttempt] = useState(0);
+  const report = useRef(onState);
+  report.current = onState;
+  const forcedMute = useRef(onForcedMute);
+  forcedMute.current = onForcedMute;
+  const sound = useRef({ volume, muted });
+  sound.current = { volume, muted };
+
+  useEffect(() => {
+    const el = video.current;
+    if (!el) return;
+    el.volume = volume;
+    el.muted = muted;
+  }, [volume, muted]);
+
+  useEffect(() => {
+    const el = video.current;
+    if (!el) return;
+    let cancelled = false;
+    let hls: import("hls.js").default | null = null;
+    report.current({ kind: "starting" });
+    const onPlaying = () => report.current({ kind: "playing" });
+    el.addEventListener("playing", onPlaying);
+
+    const timer = window.setTimeout(async () => {
+      const { default: Hls } = await import("hls.js");
+      if (cancelled) return;
+      if (Hls.isSupported()) {
+        hls = new Hls({
+          // live TV: start near the live edge, keep a modest buffer for the Fire Stick
+          liveSyncDurationCount: 2,
+          maxBufferLength: 30,
+          backBufferLength: 30,
+          manifestLoadingMaxRetry: 2,
+          levelLoadingMaxRetry: 3,
+          fragLoadingMaxRetry: 4,
+        });
+        hls.on(Hls.Events.ERROR, (_e, data) => {
+          if (!data.fatal || cancelled) return;
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+            hls?.recoverMediaError();
+            return;
+          }
+          report.current({ kind: "error", message: explain(String(data.details), data.response?.code) });
+          hls?.destroy();
+          hls = null;
+        });
+        hls.loadSource(src);
+        hls.attachMedia(el);
+      } else if (el.canPlayType("application/vnd.apple.mpegurl")) {
+        el.src = src; // Safari / iOS play HLS themselves
+      } else {
+        report.current({ kind: "error", message: "This device cannot play the stream." });
+        return;
+      }
+      el.volume = sound.current.volume;
+      el.muted = sound.current.muted;
+      el.play().catch(() => {
+        // browsers may block sound until a key is pressed: start muted rather than not at all
+        if (cancelled) return;
+        el.muted = true;
+        forcedMute.current?.();
+        void el.play().catch(() => undefined);
+      });
+    }, ZAP_DELAY_MS);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      el.removeEventListener("playing", onPlaying);
+      // close the stream for real, so the one allowed connection is free for the next channel
+      hls?.destroy();
+      el.pause();
+      el.removeAttribute("src");
+      el.load();
+    };
+  }, [src, attempt]);
+
+  // OK after an error: try again
+  useEffect(() => {
+    const retry = () => setAttempt((n) => n + 1);
+    window.addEventListener("sofatv-retry", retry);
+    return () => window.removeEventListener("sofatv-retry", retry);
+  }, []);
+
+  return (
+    <div className="absolute inset-0 grid place-items-center bg-black">
+      <video ref={video} style={videoBoxStyle(aspect)} className="bg-black" playsInline autoPlay />
+    </div>
+  );
+}

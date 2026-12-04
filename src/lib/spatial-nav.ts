@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+
 export type Dir = "up" | "down" | "left" | "right";
 const SEL = "[data-nav]";
 
@@ -13,7 +15,11 @@ export function focusEl(el: HTMLElement) {
   el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
 }
 
+/** Whether the remote moved the focus since the page put it somewhere by itself. */
+let userMoved = false;
+
 export function focusFirst(root: ParentNode = document) {
+  userMoved = false;
   const el = root.querySelector<HTMLElement>("[data-autofocus]") ?? root.querySelector<HTMLElement>(SEL);
   if (el) focusEl(el);
 }
@@ -54,7 +60,10 @@ export function moveFocus(dir: Dir) {
       best = el;
     }
   }
-  if (best) focusEl(best);
+  if (best) {
+    focusEl(best);
+    userMoved = true;
+  }
 }
 
 const KEYS: Record<string, Dir> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
@@ -77,4 +86,16 @@ export function installSpatialNav(onBack: () => void) {
   };
   window.addEventListener("keydown", handler);
   return () => window.removeEventListener("keydown", handler);
+}
+
+/** The info arrives after the page opens: put the remote's focus on Play once it is there. */
+export function useFocusWhenLoaded(loaded: boolean) {
+  useEffect(() => {
+    if (!loaded) return;
+    const id = requestAnimationFrame(() => {
+      const cur = document.activeElement as HTMLElement | null;
+      if (!userMoved || !cur || cur === document.body || !cur.matches("[data-nav]")) focusFirst(document.querySelector("main") ?? document);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [loaded]);
 }

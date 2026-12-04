@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChannelLogo } from "@/components/tv";
 import { CHANNELS, fmtTime, getSchedule } from "@/lib/data";
+import { useChannels } from "@/lib/channels";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 
@@ -24,6 +25,21 @@ const HOURS = 6;
 
 function Guide() {
   const now = useNow();
+  const { source } = useChannels();
+  if (source === "live") {
+    return (
+      <div className="p-16">
+        <h1 className="mb-6 text-4xl font-black">TV Guide</h1>
+        <p className="max-w-4xl text-3xl text-muted-foreground">
+          The full guide for your channels comes in a later step. For now, what's on now and next shows in the player.
+        </p>
+      </div>
+    );
+  }
+  return <SampleGuide now={now} />;
+}
+
+function SampleGuide({ now }: { now: number }) {
   const start = Math.floor(now / HALF) * HALF;
   const end = start + HOURS * 60 * 60_000;
   const width = HOURS * 60 * REM_PER_MIN;

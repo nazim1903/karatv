@@ -1,7 +1,11 @@
 export const GROUPS = ["News", "Sport", "Kids", "Movies", "Music", "Documentary", "Entertainment"] as const;
 export type Group = (typeof GROUPS)[number];
 
-export type Channel = { id: string; number: number; name: string; short: string; group: Group; hue: number };
+export type Channel = {
+  id: string; number: number; name: string; short: string; group: string; hue: number;
+  /** Real channels from the provider: */
+  logo?: string | null; streamId?: number; epgId?: string | null; groupId?: string;
+};
 export type Programme = { title: string; start: number; end: number; description: string };
 
 const raw: [string, string, Group, number][] = [
@@ -43,7 +47,9 @@ export function dayStart(now: number) {
 }
 
 export function getSchedule(ch: Channel, now: number): Programme[] {
-  const pool = POOLS[ch.group];
+  // real channels have no made-up schedule: their guide comes from the provider
+  if (ch.streamId !== undefined) return [];
+  const pool = POOLS[ch.group as Group] ?? POOLS.Entertainment;
   const out: Programme[] = [];
   let t = dayStart(now) - 3 * 60 * MIN;
   let i = ch.number;

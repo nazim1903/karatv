@@ -1,5 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useDebrid } from "@/lib/debrid";
+import { useState, type ReactNode } from "react";
 import type { Channel, Title } from "@/lib/data";
 import { fmtTime } from "@/lib/data";
 import { useNow } from "@/lib/use-now";
@@ -7,12 +8,22 @@ import { cn } from "@/lib/utils";
 
 export function ChannelLogo({ ch, size = "md" }: { ch: Channel; size?: "sm" | "md" | "lg" | "xl" }) {
   const s = { sm: "h-14 w-14 text-xl", md: "h-20 w-20 text-2xl", lg: "h-28 w-28 text-4xl", xl: "h-40 w-40 text-6xl" }[size];
+  const text = { sm: "text-base", md: "text-xl", lg: "text-3xl", xl: "text-5xl" }[size];
+  const [broken, setBroken] = useState(false);
+  // the provider's logo on a dark tile (most are white, made for dark screens); coloured initials if there is none
+  if (ch.logo && !broken) {
+    return (
+      <div className={cn("grid shrink-0 place-items-center overflow-hidden rounded-2xl bg-secondary p-2 shadow-lg ring-1 ring-foreground/10", s)}>
+        <img src={ch.logo} alt="" loading="lazy" referrerPolicy="no-referrer" className="max-h-full max-w-full object-contain" onError={() => setBroken(true)} />
+      </div>
+    );
+  }
   return (
     <div
       className={cn("grid shrink-0 place-items-center rounded-2xl font-black tracking-tight text-foreground shadow-lg", s)}
       style={{ background: `linear-gradient(135deg, oklch(0.62 0.19 ${ch.hue}), oklch(0.38 0.15 ${ch.hue + 30}))` }}
     >
-      {ch.short}
+      <span className={cn(ch.short.length > 3 && text)}>{ch.short}</span>
     </div>
   );
 }
@@ -53,12 +64,15 @@ const NAV = [
   { to: "/guide", label: "TV Guide", icon: "☰" },
   { to: "/movies", label: "Films & Series", icon: "▶" },
   { to: "/search", label: "Search", icon: "⌕" },
+  { to: "/debrid", label: "Debrid", icon: "⇩" },
   { to: "/settings", label: "Settings", icon: "⚙" },
 ] as const;
 
 export function Sidebar() {
   const { pathname } = useLocation();
   const now = useNow();
+  // Debrid shows only once a debrid account is added in Settings
+  const hasDebrid = useDebrid() !== null;
   return (
     <nav className="flex h-screen w-80 shrink-0 flex-col gap-3 border-r border-border bg-sidebar px-6 py-10">
       <div className="mb-8 px-4">
@@ -67,7 +81,7 @@ export function Sidebar() {
         </div>
         <div className="mt-1 text-2xl font-semibold text-muted-foreground tabular-nums">{fmtTime(now)}</div>
       </div>
-      {NAV.map((n) => {
+      {NAV.filter((n) => n.to !== "/debrid" || hasDebrid).map((n) => {
         const active = n.to === "/" ? pathname === "/" : pathname.startsWith(n.to);
         return (
           <Link
@@ -88,5 +102,24 @@ export function Sidebar() {
         Arrows to move · OK to select · Back to return
       </div>
     </nav>
+  );
+}
+
+/** A real film or series poster (the provider's picture), with the name on a colour if it has none. */
+export function VodPoster({ name, poster, className }: { name: string; poster: string | null; className?: string }) {
+  const [broken, setBroken] = useState(false);
+  let hue = 0;
+  for (const c of name) hue = (hue * 31 + c.charCodeAt(0)) % 360;
+  return (
+    <div
+      className={cn("relative flex aspect-[2/3] flex-col justify-end overflow-hidden rounded-2xl bg-card", className)}
+      style={poster && !broken ? undefined : { background: `radial-gradient(circle at 30% 20%, oklch(0.6 0.15 ${hue}), oklch(0.28 0.1 ${hue + 40}) 70%)` }}
+    >
+      {poster && !broken ? (
+        <img src={poster} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="absolute inset-0 h-full w-full object-cover" />
+      ) : (
+        <span className="relative p-4 text-2xl font-extrabold leading-tight">{name}</span>
+      )}
+    </div>
   );
 }

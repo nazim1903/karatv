@@ -127,7 +127,7 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
   const { pathname } = useLocation();
-  const fullscreen = pathname.startsWith("/watch");
+  const fullscreen = pathname.startsWith("/watch") || pathname.startsWith("/play");
 
   useEffect(
     () =>
