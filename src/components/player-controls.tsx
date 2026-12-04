@@ -47,6 +47,8 @@ export function Btn({ label, onClick, children, wide }: { label: string; onClick
 
 /** Mute, volume − [bar] +, and the level. */
 export function VolumeControls(p: { muted: boolean; volume: number; onMute: () => void; onVolume: (v: number) => void }) {
+  // on the Fire Stick the TV's own volume (the remote's buttons) is used instead
+  if (isNativeApp()) return null;
   const level = p.muted ? 0 : p.volume;
   const VolIcon = p.muted || p.volume === 0 ? VolumeX : p.volume < 0.5 ? Volume1 : Volume2;
   return (

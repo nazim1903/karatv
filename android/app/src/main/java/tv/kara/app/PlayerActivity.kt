@@ -135,7 +135,10 @@ class PlayerActivity : Activity() {
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
                 val text = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
                     .joinToString { g -> (0 until g.length).joinToString { i -> "${g.getTrackFormat(i).language}${if (g.isTrackSelected(i)) "*" else ""}" } }
-                Log.i("KaraTV", "subtitle tracks: [$text]")
+                val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+                    .joinToString { g -> (0 until g.length).joinToString { i -> "${g.getTrackFormat(i).language}/${g.getTrackFormat(i).sampleMimeType?.substringAfter('/')}${if (g.isTrackSelected(i)) "*" else ""}" } }
+                val video = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO }?.getTrackFormat(0)
+                Log.i("KaraTV", "subtitle tracks: [$text] · audio: [$audio] · video: ${video?.sampleMimeType} ${video?.width}x${video?.height}")
             }
 
             override fun onPlaybackStateChanged(state: Int) {

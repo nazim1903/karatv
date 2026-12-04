@@ -84,6 +84,20 @@ class MainActivity : Activity() {
         if (intent.dataString?.startsWith("https://$HOST/") == true) web.loadUrl(startUrl(intent))
     }
 
+    /**
+     * Home pressed (or another app opened) while a live channel is on: leave the channel, so the
+     * stream is really closed — the subscription allows one at a time. Films are not affected:
+     * they play in PlayerActivity, which keeps its own position.
+     */
+    override fun onStop() {
+        super.onStop()
+        web.evaluateJavascript(
+            "(function(){if(location.pathname.indexOf('/watch')===0){document.querySelectorAll('video').forEach(function(v){v.pause();});" +
+                "var t=document.activeElement||document.body;t.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));}})()",
+            null,
+        )
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         web.saveState(outState)
