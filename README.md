@@ -1,14 +1,28 @@
-# Welcome to your Lovable project
+# Sofa Stream Guide
+
+- A TV-style app at 1920×1080, dark theme, large text, readable from the sofa.
+- Everything usable with arrow keys, OK and Back:
+  - no hover-only buttons, no tiny icons, no swipe gestures
+  - a very clear highlight on the selected item (glow, border or scale)
+- Fake sample data for now: channel names, logos, categories, a "now/next" programme. Tell it not to add a login, a database or Supabase, which only gets in the way here.
+- Screens to design:
+  a. Home: continue watching, favourites, categories.
+  b. Channel list: groups on the left (News, Sport, Kids…), channels with logo and the current programme.
+  c. Player: full screen, with an info bar that appears on a key press: channel, programme, time, next.
+  d. TV guide (EPG) grid, if your list has a guide.
+  e. Search with an on-screen keyboard, which the Fire Stick needs.
+  f. Settings: playlist URL, and an EPG URL.
+- If you want films and series: a poster grid and a detail page.
 
 This project was built with [Lovable](https://lovable.dev).
 
 ## Build with Lovable
 
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
+Continue developing this project in the [Lovable editor](https://lovable.dev/projects/37096750-59cc-4de2-bfe3-1e76871d2e1c).
 
 - **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
+- **Stay in sync**: every change made in Lovable is committed straight to this repository.
+- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
 
 ## Development
 
@@ -20,10 +34,3 @@ cd <repository-name>
 npm i
 npm run dev
 ```
-
-## Built with
-
-- TanStack Start
-- TypeScript
-- React
-- Tailwind CSS
