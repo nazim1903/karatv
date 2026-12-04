@@ -131,10 +131,13 @@ function RootComponent() {
 
   useEffect(
     () =>
+      // the remote's Back / Esc only leaves the player (film, episode or channel); on every other
+      // page it does nothing, so it can't keep going back through everything you opened
       installSpatialNav(() => {
-        if (window.location.pathname === "/") return;
+        const path = window.location.pathname;
+        if (!path.startsWith("/play") && !path.startsWith("/watch")) return;
         if (window.history.length > 1) router.history.back();
-        else void router.navigate({ to: "/" });
+        else void router.navigate({ to: path.startsWith("/play") ? "/movies" : "/channels" });
       }),
     [router],
   );

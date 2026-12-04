@@ -17,7 +17,7 @@ export function Keyboard({ value, onChange, placeholder = "Type a name…" }: { 
         // as typed: Turkish capitals would turn "i" into "İ" and break searches for English titles
         onChange(value + e.key);
       } else if (e.key === "Backspace" && value) {
-        // only while there's text: with nothing typed, Backspace still means "go back"
+        // only while there's text
         e.preventDefault();
         e.stopImmediatePropagation();
         onChange(value.slice(0, -1));

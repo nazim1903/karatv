@@ -7,7 +7,8 @@ import { ASPECTS, ASPECT_LABELS, saveAspect, savedAspect, saveVolume, savedVolum
 import { Btn, ScreenControls, VolumeControls } from "@/components/player-controls";
 import { useAccount } from "@/lib/channels";
 import { enterFullscreen, exitFullscreen, toggleFullscreen } from "@/lib/fullscreen";
-import { fmtDuration, getWatched, saveWatched, useSeriesInfo, vodUrl } from "@/lib/vod";
+import { fmtDuration, getWatched, otherSource, saveWatched, titleIdentity, useSeriesInfo, vodUrl } from "@/lib/vod";
+import { useImdb } from "@/lib/addons";
 
 /** `url`: a debrid / add-on link; without it the film or episode comes from the IPTV provider. */
 type PlaySearch = { ext: string; title: string; poster?: string; series?: string; from?: number; url?: string; adult?: boolean; subs?: SubRef };
@@ -155,6 +156,15 @@ function VodPlayer() {
     else void navigate({ to: "/movies" });
   }, [navigate]);
 
+  // which title this is (IMDb number), so the history keeps one entry per title whatever the source
+  const sr = search.subs;
+  const matched = useImdb(sr && !sr.imdb && sr.name && !search.adult
+    ? { type: sr.type, name: sr.name, ...(sr.year ? { year: sr.year } : {}), ...(sr.tmdb ? { tmdb: sr.tmdb } : {}) }
+    : null, sr?.other);
+  const imdbId = search.adult ? null : sr?.imdb ?? matched.data ?? null;
+  const same = useRef<string | undefined>(undefined);
+  same.current = imdbId && sr ? titleIdentity(imdbId, sr.type, sr.season, sr.episode) : undefined;
+
   // where you stopped: saved every 10 s, on pause and on leaving
   const meta = useRef({ title: search.title, poster: search.poster ?? null, ext: search.ext, series: search.series, url: search.url, adult: search.adult, subs: search.subs });
   meta.current = { title: search.title, poster: search.poster ?? null, ext: search.ext, series: search.series, url: search.url, adult: search.adult, subs: search.subs };
@@ -173,6 +183,7 @@ function VodPlayer() {
       ...(meta.current.url ? { url: meta.current.url } : {}),
       ...(meta.current.adult ? { adult: true } : {}),
       ...(meta.current.subs ? { subs: meta.current.subs } : {}),
+      ...(same.current ? { same: same.current } : {}),
     });
   }, [id]);
   useEffect(() => {
@@ -211,7 +222,14 @@ function VodPlayer() {
     const start = search.from ?? Math.max(0, (getWatched(id)?.pos ?? 0) - 5);
     const onMeta = () => {
       setDur(el.duration);
-      if (start > 0 && start < el.duration - 60) el.currentTime = start;
+      let at = start;
+      // first time with this source: carry on from another source of the same title
+      // (only when the two are about as long, so it's the same cut of the film)
+      if (search.from === undefined && !getWatched(id) && same.current) {
+        const o = otherSource(id, same.current);
+        if (o && Math.abs(o.dur - el.duration) < el.duration * 0.1) at = Math.max(0, o.pos - 5);
+      }
+      if (at > 0 && at < el.duration - 60) el.currentTime = at;
     };
     el.addEventListener("loadedmetadata", onMeta, { once: true });
     el.src = src;
@@ -380,11 +398,11 @@ function VodPlayer() {
           <Btn label="Back 10 seconds" onClick={() => seekBy(-10)}><RotateCcw className="h-7 w-7" /></Btn>
           <Btn label="Forward 30 seconds" onClick={() => seekBy(30)}><RotateCw className="h-7 w-7" /></Btn>
           {next && (
-            <Btn label="Next episode" onClick={playNext} wide><SkipForward className="h-7 w-7" />Next episode</Btn>
+            <Btn label="Next episode" onClick={playNext}><SkipForward className="h-7 w-7" /></Btn>
           )}
           <Btn label="Subtitles" onClick={toggleSubs} wide>
             <Captions className="h-8 w-8" />
-            {subs.active ? langName(subs.active) : "Off"}
+            <span className="max-w-40 truncate">{subs.active ? langName(subs.active) : "Off"}</span>
           </Btn>
           <div className="mx-2 h-10 w-px bg-foreground/20" />
           <VolumeControls muted={muted} volume={volume} onMute={toggleMute} onVolume={setVolume} />

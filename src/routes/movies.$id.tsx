@@ -44,7 +44,7 @@ function Backdrop({ src }: { src: string | null }) {
   );
 }
 
-/** Back to where you came from (the list, Home or search); the remote's Back key does the same. */
+/** Back to where you came from (the list, Home or search). */
 function BackButton() {
   const router = useRouter();
   return (

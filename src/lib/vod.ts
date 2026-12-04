@@ -293,7 +293,30 @@ export type Watched = {
   url?: string; // debrid / add-on link (provider titles build theirs from the login)
   adult?: boolean; // from an 18+ add-on: never kept in the history
   subs?: SubRef; // how to find its subtitles again
+  same?: string; // the title itself ("tt123" / "tt123:1:2"): one entry per title, whatever the source
 };
+
+/** "tt…" for a film, "tt…:season:episode" for an episode. */
+export const titleIdentity = (imdb: string, type: "movie" | "series", season?: number, episode?: number) =>
+  type === "series" ? `${imdb}:${season ?? 1}:${episode ?? 1}` : imdb;
+
+/** The same title watched from another source (for carrying on where you were). */
+export function otherSource(key: string, same: string): Watched | null {
+  return Object.values(readAll()).filter((w) => w.same === same && w.key !== key).sort((x, y) => y.at - x.at)[0] ?? null;
+}
+
+/** Newest entry of each title (entries saved before titles were tagged count by their own key). */
+function onePerTitle(list: Watched[]): Watched[] {
+  const seen = new Set<string>();
+  return list
+    .sort((x, y) => y.at - x.at)
+    .filter((w) => {
+      const id = w.same ?? w.key;
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+}
 
 /** What the player needs to carry on with a title from the history. */
 export function resumeSearch(w: Watched) {
@@ -326,9 +349,13 @@ export function getWatched(key: string): Watched | null {
 export function saveWatched(w: Watched): void {
   const all = readAll();
   // 18+ titles never go into the watch history
-  if (w.adult || (w.dur > 0 && w.pos > w.dur - 180)) delete all[w.key];
+  const finished = w.dur > 0 && w.pos > w.dur - 180;
+  if (w.adult || finished) delete all[w.key];
   else if (w.pos >= 30) all[w.key] = w;
-  const kept = Object.values(all).sort((x, y) => y.at - x.at).slice(0, KEEP);
+  // one entry per title: this one replaces the same film from other sources (finished: all go)
+  if (w.same && !w.adult && (finished || w.pos >= 30))
+    for (const k of Object.keys(all)) if (k !== w.key && all[k]?.same === w.same) delete all[k];
+  const kept = onePerTitle(Object.values(all)).slice(0, KEEP);
   try {
     localStorage.setItem(PROGRESS_KEY, JSON.stringify(Object.fromEntries(kept.map((k) => [k.key, k]))));
   } catch {
@@ -341,7 +368,7 @@ export function useContinueWatching(): Watched[] {
   const [list, setList] = useState<Watched[]>([]);
   useEffect(() => {
     // (18+ entries saved before this rule are skipped too)
-    const read = () => setList(Object.values(readAll()).filter((w) => !w.adult).sort((x, y) => y.at - x.at));
+    const read = () => setList(onePerTitle(Object.values(readAll()).filter((w) => !w.adult)));
     read();
     window.addEventListener("sofatv-progress", read);
     return () => window.removeEventListener("sofatv-progress", read);

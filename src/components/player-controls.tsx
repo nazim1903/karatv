@@ -59,7 +59,7 @@ export function VolumeControls(p: { muted: boolean; volume: number; onMute: () =
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(level * 100)}
-        className="relative h-16 w-56 shrink-0 cursor-pointer"
+        className="relative h-16 w-40 shrink-0 cursor-pointer"
         onClick={(e) => {
           e.stopPropagation();
           const r = e.currentTarget.getBoundingClientRect();
@@ -82,9 +82,8 @@ export function ScreenControls(p: { aspectLabel: string; onAspect: () => void; f
   return (
     <>
       <Btn label="Picture size" onClick={p.onAspect} wide><RectangleHorizontal className="h-8 w-8" />{p.aspectLabel}</Btn>
-      <Btn label={p.fullscreen ? "Leave full screen" : "Full screen"} onClick={p.onFullscreen} wide>
+      <Btn label={p.fullscreen ? "Exit full screen" : "Full screen"} onClick={p.onFullscreen}>
         {p.fullscreen ? <Minimize className="h-8 w-8" /> : <Maximize className="h-8 w-8" />}
-        {p.fullscreen ? "Exit full screen" : "Full screen"}
       </Btn>
     </>
   );

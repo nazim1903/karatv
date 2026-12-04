@@ -99,7 +99,7 @@ export function Sidebar() {
         );
       })}
       <div className="mt-auto px-4 text-lg leading-snug text-muted-foreground">
-        Arrows to move · OK to select · Back to return
+        Arrows to move · OK to select · ◀ for this menu
       </div>
     </nav>
   );
