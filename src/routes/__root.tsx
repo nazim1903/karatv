@@ -9,6 +9,9 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
+import { useLocation } from "@tanstack/react-router";
+import { Sidebar } from "../components/tv";
+import { installSpatialNav, focusFirst } from "../lib/spatial-nav";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -81,11 +84,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Lovable App" },
-      { name: "description", content: "Lovable Generated Project" },
+      { title: "SofaTV" },
+      { name: "description", content: "Live TV, guide, films and series — made for the remote." },
       { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Lovable App" },
-      { property: "og:description", content: "Lovable Generated Project" },
+      { property: "og:title", content: "SofaTV" },
+      { property: "og:description", content: "Live TV, guide, films and series — made for the remote." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@Lovable" },
@@ -95,6 +98,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap" },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
     ],
   }),
@@ -120,11 +125,38 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const router = useRouter();
+  const { pathname } = useLocation();
+  const fullscreen = pathname.startsWith("/watch");
+
+  useEffect(
+    () =>
+      installSpatialNav(() => {
+        if (window.location.pathname === "/") return;
+        if (window.history.length > 1) router.history.back();
+        else void router.navigate({ to: "/" });
+      }),
+    [router],
+  );
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => focusFirst(document.querySelector("main") ?? document));
+    return () => cancelAnimationFrame(id);
+  }, [pathname]);
 
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      {fullscreen ? (
+        <Outlet />
+      ) : (
+        <div className="flex h-screen w-screen">
+          <Sidebar />
+          <main className="h-screen min-w-0 flex-1 scroll-py-24 overflow-y-auto no-scrollbar">
+            <Outlet />
+          </main>
+        </div>
+      )}
     </QueryClientProvider>
   );
 }

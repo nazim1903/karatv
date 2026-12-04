@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Remote-control navigation: every selectable element carries `data-nav` (optional `data-autofocus`); src/lib/spatial-nav.ts moves focus geometrically and handles Back. Why: TV/Fire Stick has only arrows, OK and Back.
+- Focus styles use the `tv-focus` / `tv-focus-flat` utilities in styles.css, never hover. Why: no pointer on TV.
+- Root font-size scales with viewport width (20px at 1920); size everything in rem. Why: one layout for any TV.
+- Sample data lives in src/lib/data.ts; no backend, login or database. Why: user's explicit choice.
