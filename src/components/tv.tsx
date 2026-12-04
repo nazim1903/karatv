@@ -1,6 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useDebrid } from "@/lib/debrid";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Channel, Title } from "@/lib/data";
 import { fmtTime } from "@/lib/data";
 import { useNow } from "@/lib/use-now";
@@ -68,18 +68,40 @@ const NAV = [
   { to: "/settings", label: "Settings", icon: "⚙" },
 ] as const;
 
+/** Whether the remote's focus is inside the box (follows every focus change). */
+function useFocusInside(box: React.RefObject<HTMLElement | null>, initial: boolean) {
+  const [inside, setInside] = useState(initial);
+  useEffect(() => {
+    const on = () => {
+      const a = document.activeElement;
+      setInside(!!a && a !== document.body && !!box.current?.contains(a));
+    };
+    document.addEventListener("focusin", on);
+    return () => document.removeEventListener("focusin", on);
+  }, [box]);
+  return inside;
+}
+
+/**
+ * The main menu. While it has the remote's focus it is full width; once you pick something it
+ * folds into a slim strip of icons to give the page the room. ◀ (or Back) brings it out again.
+ */
 export function Sidebar() {
   const { pathname } = useLocation();
   const now = useNow();
   // Debrid shows only once a debrid account is added in Settings
   const hasDebrid = useDebrid() !== null;
+  const nav = useRef<HTMLElement>(null);
+  const open = useFocusInside(nav, false);
   return (
-    <nav className="flex h-screen w-80 shrink-0 flex-col gap-3 border-r border-border bg-sidebar px-6 py-10">
-      <div className="mb-8 px-4">
+    <nav data-column ref={nav}
+      className={cn("flex h-screen shrink-0 flex-col gap-3 overflow-hidden border-r border-border bg-sidebar py-10 transition-[width] duration-200",
+        open ? "w-80 px-6" : "w-28 px-3")}>
+      <div className={cn("mb-8", open ? "px-4" : "px-1 text-center")}>
         <div className="text-3xl font-black tracking-tight">
-          Kara<span className="text-primary">TV</span>
+          {open ? <>Kara<span className="text-primary">TV</span></> : <>K<span className="text-primary">.</span></>}
         </div>
-        <div className="mt-1 text-2xl font-semibold text-muted-foreground tabular-nums">{fmtTime(now)}</div>
+        <div className={cn("mt-1 font-semibold text-muted-foreground tabular-nums", open ? "text-2xl" : "text-lg")}>{fmtTime(now)}</div>
       </div>
       {NAV.filter((n) => n.to !== "/debrid" || hasDebrid).map((n) => {
         const active = n.to === "/" ? pathname === "/" : pathname.startsWith(n.to);
@@ -88,20 +110,57 @@ export function Sidebar() {
             key={n.to}
             to={n.to}
             data-nav
+            aria-label={n.label}
+            {...(active ? { "data-current": "" } : {})}
             className={cn(
-              "tv-focus flex items-center gap-5 rounded-2xl px-5 py-4 text-2xl font-semibold",
+              "tv-focus flex items-center rounded-2xl py-4 text-2xl font-semibold",
+              open ? "gap-5 px-5" : "justify-center px-0",
               active ? "bg-secondary text-primary" : "text-sidebar-foreground",
             )}
           >
             <span className="w-8 text-center text-3xl">{n.icon}</span>
-            {n.label}
+            {open && <span className="whitespace-nowrap">{n.label}</span>}
           </Link>
         );
       })}
-      <div className="mt-auto px-4 text-lg leading-snug text-muted-foreground">
-        Arrows to move · OK to select · ◀ for this menu
-      </div>
+      {open && (
+        <div className="mt-auto px-4 text-lg leading-snug text-muted-foreground">
+          Arrows to move · OK to select · ◀ for this menu
+        </div>
+      )}
     </nav>
+  );
+}
+
+/**
+ * A page's category list (channel groups, film categories). Open while it has the focus; once you
+ * move into the page it folds into a slim strip showing the category, and ◀ (or Back) opens it
+ * again on the current category. The current category carries data-group + data-current.
+ */
+export function CategoryColumn({ label, width = "w-96", children }: { label: string; width?: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const open = useFocusInside(box, true);
+  // the folded strip got the focus: hand it to the current category once the list is out
+  useEffect(() => {
+    if (!open || document.activeElement !== document.body) return;
+    const el = box.current?.querySelector<HTMLElement>("[data-group][data-current]") ?? box.current?.querySelector<HTMLElement>("[data-nav]");
+    if (el) {
+      el.focus({ preventScroll: true });
+      el.scrollIntoView({ block: "center" });
+    }
+  }, [open]);
+  return (
+    <div ref={box} data-column
+      className={cn("h-screen shrink-0 border-r border-border transition-[width] duration-200", open ? width : "w-20")}>
+      {open ? (
+        <div className="no-scrollbar h-full space-y-3 overflow-y-auto p-8">{children}</div>
+      ) : (
+        <button type="button" data-nav data-handle aria-label={`Categories: ${label}`}
+          className="tv-focus-flat flex h-full w-full items-start justify-center pt-10 text-2xl font-bold text-primary">
+          <span style={{ writingMode: "vertical-rl" }} className="max-h-[90vh] truncate">{label}</span>
+        </button>
+      )}
+    </div>
   );
 }
 

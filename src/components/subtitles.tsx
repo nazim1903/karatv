@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type RefObject } from "react";
-import { cueAt, langName, loadCues, sameLang, saveSubPrefs, savedSubPrefs, sortedLangs, useSubtitleList, type Cue, type SubPrefs, type SubRef, type SubSize, DEFAULT_LANG_CHOICES, useSubPrefs } from "@/lib/subtitles";
+import { cueAt, langName, loadCues, sameLang, saveSubPrefs, savedSubPrefs, sortedLangs, useSubtitleList, type Cue, type SubPrefs, type SubRef, type SubSize, DEFAULT_LANG_CHOICES, DEFAULT_SUB_LANG, useSubPrefs } from "@/lib/subtitles";
 import { cn } from "@/lib/utils";
 
 /**
@@ -10,7 +10,7 @@ export function useSubtitles(ref: SubRef | undefined, video: RefObject<HTMLVideo
   const list = useSubtitleList(ref);
   const files = list.data ?? [];
   const langs = useMemo(() => sortedLangs(files), [files]);
-  const [prefs, setPrefs] = useState(() => (typeof window === "undefined" ? { lang: null, size: "m" as SubSize } : savedSubPrefs()));
+  const [prefs, setPrefs] = useState(() => (typeof window === "undefined" ? { lang: DEFAULT_SUB_LANG as string | null, size: "m" as SubSize } : savedSubPrefs()));
   // null = off; undefined = not decided yet (use the remembered language once the list is in)
   const [lang, setLang] = useState<string | null | undefined>(undefined);
   const [version, setVersion] = useState(0);

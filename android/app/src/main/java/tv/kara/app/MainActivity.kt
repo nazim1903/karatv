@@ -124,6 +124,19 @@ class MainActivity : Activity() {
             if (event.action == KeyEvent.ACTION_DOWN) sendKey("ContextMenu")
             return true
         }
+        // the remote's channel and media buttons, under the names the page knows
+        val name = when (event.keyCode) {
+            KeyEvent.KEYCODE_CHANNEL_UP -> "ChannelUp"
+            KeyEvent.KEYCODE_CHANNEL_DOWN -> "ChannelDown"
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "MediaPlayPause"
+            KeyEvent.KEYCODE_MEDIA_REWIND -> "MediaRewind"
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "MediaFastForward"
+            else -> null
+        }
+        if (name != null) {
+            if (event.action == KeyEvent.ACTION_DOWN) sendKey(name)
+            return true
+        }
         return super.dispatchKeyEvent(event)
     }
 
@@ -157,6 +170,48 @@ class MainActivity : Activity() {
     inner class Bridge {
         @JavascriptInterface fun isApp(): Boolean = true
         @JavascriptInterface fun version(): String = "1.0"
+
+        /** Close the app (asked first on the page: double Back in the main menu). */
+        @JavascriptInterface fun exit() {
+            runOnUiThread { finish() }
+        }
+
+        /**
+         * A web request made by the app instead of the page: Real-Debrid refuses requests from the
+         * app's built-in browser (no CORS answer for its address), so the page asks here.
+         * {url, method, headers:{}, body?} → window.__karatvHttp(id, {status, body} | {error})
+         */
+        @JavascriptInterface fun request(id: String, json: String) {
+            Thread {
+                val result = JSONObject()
+                try {
+                    val req = JSONObject(json)
+                    val url = java.net.URL(req.getString("url"))
+                    if (url.protocol != "https" || !(url.host == "real-debrid.com" || url.host.endsWith(".real-debrid.com"))) {
+                        throw IllegalArgumentException("not allowed")
+                    }
+                    val con = url.openConnection() as java.net.HttpURLConnection
+                    con.requestMethod = req.optString("method", "GET")
+                    con.connectTimeout = 15_000
+                    con.readTimeout = 30_000
+                    req.optJSONObject("headers")?.let { h -> h.keys().forEach { k -> con.setRequestProperty(k, h.getString(k)) } }
+                    if (req.has("body")) {
+                        con.doOutput = true
+                        con.outputStream.use { it.write(req.getString("body").toByteArray()) }
+                    }
+                    val status = con.responseCode
+                    val stream = if (status >= 400) con.errorStream else con.inputStream
+                    result.put("status", status)
+                    result.put("body", stream?.bufferedReader()?.use { it.readText() } ?: "")
+                    con.disconnect()
+                } catch (e: Exception) {
+                    result.put("error", e.message ?: "request failed")
+                }
+                web.post {
+                    web.evaluateJavascript("window.__karatvHttp && window.__karatvHttp(${JSONObject.quote(id)}, $result)", null)
+                }
+            }.start()
+        }
 
         /** {key, url, title, start, subs:[{url, lang, label}], next:boolean} */
         @JavascriptInterface fun play(json: String) {

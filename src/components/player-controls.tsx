@@ -1,6 +1,6 @@
 import { isNativeApp } from "@/lib/native";
 import type { ReactNode } from "react";
-import { ArrowLeft, ChevronDown, ChevronUp, Maximize, Minimize, Minus, Plus, RectangleHorizontal, Volume1, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp, History, List, Maximize, Star, Minimize, Minus, Plus, RectangleHorizontal, Volume1, Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -21,6 +21,12 @@ export type ControlsProps = {
   fullscreen: boolean;
   onFullscreen: () => void;
   onBack: () => void;
+  /** live channels: the channel list, the last channel, favourite */
+  onList?: () => void;
+  onLast?: () => void;
+  lastName?: string;
+  favourite?: boolean;
+  onFavourite?: () => void;
 };
 
 export function Btn({ label, onClick, children, wide }: { label: string; onClick: () => void; children: ReactNode; wide?: boolean }) {
@@ -95,17 +101,27 @@ export function ScreenControls(p: { aspectLabel: string; onAspect: () => void; f
 export function PlayerControls(p: ControlsProps) {
   return (
     <div className="flex items-center gap-4">
-      <Btn label="Back to the list" onClick={p.onBack}><ArrowLeft className="h-8 w-8" /></Btn>
+      <Btn label="Back to the channel list" onClick={p.onBack}><ArrowLeft className="h-8 w-8" /></Btn>
       {p.channel && (
         <>
-          <Btn label="Previous channel" onClick={p.onPrev}><ChevronDown className="h-9 w-9" /></Btn>
-          <Btn label="Next channel" onClick={p.onNext}><ChevronUp className="h-9 w-9" /></Btn>
+          {p.onList && <Btn label="Channels (OK)" onClick={p.onList}><List className="h-8 w-8" /></Btn>}
+          <Btn label="Previous channel (CH−)" onClick={p.onPrev}><ChevronDown className="h-9 w-9" /></Btn>
+          <Btn label="Next channel (CH+)" onClick={p.onNext}><ChevronUp className="h-9 w-9" /></Btn>
+          {p.onLast && <Btn label={p.lastName ? `Last channel: ${p.lastName}` : "Last channel"} onClick={p.onLast}><History className="h-8 w-8" /></Btn>}
+          {p.onFavourite && (
+            <Btn label={p.favourite ? "Remove from favourites" : "Add to favourites"} onClick={p.onFavourite}>
+              <Star className={cn("h-8 w-8", p.favourite && "fill-current text-primary")} />
+            </Btn>
+          )}
         </>
       )}
 
-      <div className="mx-2 h-10 w-px bg-foreground/20" />
-
-      <VolumeControls muted={p.muted} volume={p.volume} onMute={p.onMute} onVolume={p.onVolume} />
+      {!isNativeApp() && (
+        <>
+          <div className="mx-2 h-10 w-px bg-foreground/20" />
+          <VolumeControls muted={p.muted} volume={p.volume} onMute={p.onMute} onVolume={p.onVolume} />
+        </>
+      )}
 
       <div className="mx-2 h-10 w-px bg-foreground/20" />
 

@@ -44,7 +44,7 @@ function DebridSearch() {
                 <Link key={`${t.addon}-${t.id}`} to="/debrid/addon/$type/$id" params={{ type: t.type, id: t.id }}
                   search={{ addon: t.addon, name: t.name, ...(t.poster ? { poster: t.poster } : {}) }} data-nav className="tv-focus rounded-2xl">
                   <VodPoster name={t.name} poster={t.poster} />
-                  <div className="mt-2 truncate text-xl font-semibold">{t.name}</div>
+                  <div className="mt-2 line-clamp-2 min-h-[2.5em] text-xl font-semibold leading-tight">{t.name}</div>
                   <div className="text-lg text-muted-foreground">{t.adult ? "18+" : t.type === "movie" ? "Film" : "Series"}{t.year ? ` · ${t.year}` : ""}</div>
                 </Link>
               ))}
@@ -56,7 +56,7 @@ function DebridSearch() {
           {list.map((t) => (
             <Link key={`${t.type}-${t.imdb}`} to="/debrid/title/$type/$imdb" params={{ type: t.type, imdb: t.imdb }} data-nav className="tv-focus rounded-2xl">
               <VodPoster name={t.name} poster={t.poster} />
-              <div className="mt-2 truncate text-xl font-semibold">{t.name}</div>
+              <div className="mt-2 line-clamp-2 min-h-[2.5em] text-xl font-semibold leading-tight">{t.name}</div>
               <div className="text-lg text-muted-foreground">{t.type === "movie" ? "Film" : "Series"}{t.year ? ` · ${t.year}` : ""}</div>
             </Link>
           ))}

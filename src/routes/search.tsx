@@ -75,7 +75,7 @@ function Search() {
           {vod.map((t) => (
             <Link key={`${t.kind}-${t.id}`} to="/movies/$id" params={{ id: `${t.kind === "film" ? "f" : "s"}-${t.id}` }} data-nav className="tv-focus rounded-2xl">
               <VodPoster name={cleanTitle(t.name)} poster={t.poster} />
-              <div className="mt-2 truncate text-xl font-semibold">{cleanTitle(t.name)}</div>
+              <div className="mt-2 line-clamp-2 min-h-[2.5em] text-xl font-semibold leading-tight">{cleanTitle(t.name)}</div>
               <div className="text-lg text-muted-foreground">{t.kind === "film" ? "Film" : "Series"}{t.year ? ` · ${t.year}` : ""}</div>
             </Link>
           ))}

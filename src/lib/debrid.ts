@@ -1,3 +1,4 @@
+import { appFetch } from "./native";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
@@ -117,7 +118,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function realDebrid(token: string): DebridClient {
   async function call<T>(path: string, init: { method?: string; form?: Record<string, string> } = {}): Promise<T> {
-    const res = await fetch(`${RD}${path}`, {
+    const res = await appFetch(`${RD}${path}`, {
       method: init.method ?? (init.form ? "POST" : "GET"),
       headers: { Authorization: `Bearer ${token}`, ...(init.form ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) },
       ...(init.form ? { body: new URLSearchParams(init.form).toString() } : {}),

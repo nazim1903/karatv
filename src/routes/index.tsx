@@ -1,3 +1,4 @@
+import { useFavourites, useRecent } from "@/lib/live-prefs";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChannelLogo, Poster, Progress, Row, VodPoster } from "@/components/tv";
 import { FAVOURITE_IDS, TITLES, getNowNext } from "@/lib/data";
@@ -32,9 +33,27 @@ function Home() {
   const filmChoice = useGroupChoice("films");
   const firstFilmCat = (filmCats.data ?? []).find((c) => chosenGroupIds(filmCats.data ?? [], filmChoice, "films").has(c.id));
   const newest = useTitlesIn(account, "films", firstFilmCat?.id ?? null).data?.slice(0, 14) ?? [];
-  const favs = live
-    ? channels.slice(0, 8)
-    : FAVOURITE_IDS.map((id) => channels.find((c) => c.id === id)).filter((c) => c !== undefined);
+  const favIds = useFavourites();
+  const recentIds = useRecent();
+  const pick = (ids: string[]) => ids.map((id) => channels.find((c) => c.id === id)).filter((c) => c !== undefined);
+  const mine = pick(favIds);
+  // your favourites; until there are some, the first channels (sample: the design's picks)
+  const favs = mine.length ? mine : live ? channels.slice(0, 8) : pick(FAVOURITE_IDS);
+  const recent = pick(recentIds);
+  const channelCard = (c: (typeof channels)[number], fromFavs: boolean) => {
+    const nn = getNowNext(c, now);
+    return (
+      <Link key={c.id} to="/watch/$id" params={{ id: c.id }} search={fromFavs ? { fav: true } : {}} data-nav
+        className="tv-focus flex w-[26rem] shrink-0 items-center gap-5 rounded-2xl bg-card p-5">
+        <ChannelLogo ch={c} />
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="truncate text-2xl font-bold">{c.name}</div>
+          <div className="truncate text-xl text-muted-foreground">{nn.now?.title ?? c.group}</div>
+          {nn.now && <Progress value={nn.progress} />}
+        </div>
+      </Link>
+    );
+  };
 
   return (
     <div className="pb-16">
@@ -53,20 +72,10 @@ function Home() {
         </section>
       )}
 
-      <Row title={live ? "Popular channels" : "Favourite channels"}>
-        {favs.map((c) => {
-          const nn = getNowNext(c, now);
-          return (
-            <Link key={c.id} to="/watch/$id" params={{ id: c.id }} data-nav className="tv-focus flex w-[26rem] shrink-0 items-center gap-5 rounded-2xl bg-card p-5">
-              <ChannelLogo ch={c} />
-              <div className="min-w-0 flex-1 space-y-2">
-                <div className="truncate text-2xl font-bold">{c.name}</div>
-                <div className="truncate text-xl text-muted-foreground">{nn.now?.title ?? c.group}</div>
-                {nn.now && <Progress value={nn.progress} />}
-              </div>
-            </Link>
-          );
-        })}
+      {recent.length > 0 && <Row title="Recently watched">{recent.map((c) => channelCard(c, false))}</Row>}
+
+      <Row title={mine.length || !live ? "Favourite channels" : "Popular channels · ☰ in Channels adds favourites"}>
+        {favs.map((c) => channelCard(c, mine.length > 0))}
       </Row>
 
       <Row title="Categories">

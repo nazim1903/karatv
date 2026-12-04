@@ -18,6 +18,9 @@ export function focusEl(el: HTMLElement) {
 /** Whether the remote moved the focus since the page put it somewhere by itself. */
 let userMoved = false;
 
+/** Whether the focus got where it is by the remote's arrows (not put there by the page). */
+export const movedByUser = () => userMoved;
+
 export function focusFirst(root: ParentNode = document) {
   userMoved = false;
   const el = root.querySelector<HTMLElement>("[data-autofocus]") ?? root.querySelector<HTMLElement>(SEL);
@@ -35,8 +38,13 @@ export function moveFocus(dir: Dir) {
   const ay = a.top + a.height / 2;
   let best: HTMLElement | null = null;
   let bestScore = Infinity;
+  // ▲▼ stay in the list you're in (the menu, a category list, the page): at its end they stop;
+  // only ◀▶ move between them
+  const vertical = dir === "up" || dir === "down";
+  const curCol = cur.closest("[data-column]");
   for (const el of candidates()) {
     if (el === cur) continue;
+    if (vertical && el.closest("[data-column]") !== curCol) continue;
     const b = el.getBoundingClientRect();
     const bx = b.left + b.width / 2;
     const by = b.top + b.height / 2;
@@ -61,12 +69,29 @@ export function moveFocus(dir: Dir) {
     }
   }
   if (best) {
+    // stepping into a menu or category list lands on its current item, not the nearest one
+    const col = best.closest<HTMLElement>("[data-column]");
+    if (col && !col.contains(cur)) best = col.querySelector<HTMLElement>("[data-current]") ?? best;
     focusEl(best);
     userMoved = true;
   }
 }
 
 const KEYS: Record<string, Dir> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
+
+/** Sent (cancelable) on the remote's Back before the default: preventDefault() to handle it on the page. */
+export const BACK_EVENT = "sofatv-back";
+
+/** Handle the remote's Back on this page; return true when handled. */
+export function useBack(handler: () => boolean) {
+  useEffect(() => {
+    const on = (e: Event) => {
+      if (handler()) e.preventDefault();
+    };
+    window.addEventListener(BACK_EVENT, on);
+    return () => window.removeEventListener(BACK_EVENT, on);
+  }, [handler]);
+}
 
 export function installSpatialNav(onBack: () => void) {
   const handler = (e: KeyboardEvent) => {

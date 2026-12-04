@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { installPolyfills } from "@/lib/polyfills";
-import { installNativeResults } from "@/lib/native";
+import { exitApp, installNativeResults, isNativeApp } from "@/lib/native";
 import {
   Outlet,
   Link,
@@ -10,10 +10,13 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "@tanstack/react-router";
 import { Sidebar } from "../components/tv";
-import { installSpatialNav, focusFirst } from "../lib/spatial-nav";
+import { installSpatialNav, focusFirst, focusEl, BACK_EVENT } from "../lib/spatial-nav";
+
+/** The pages in the menu: Back there only moves up to the menu, it never leaves them. */
+const MENU_PAGES = ["/", "/channels", "/guide", "/movies", "/search", "/settings", "/debrid"];
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -134,22 +137,67 @@ function RootComponent() {
   const router = useRouter();
   const { pathname } = useLocation();
   const fullscreen = pathname.startsWith("/watch") || pathname.startsWith("/play");
+  const [exitAsk, setExitAskState] = useState<null | "hint" | "ask">(null);
+  const lastBack = useRef(0);
+  const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const setExitAsk = useCallback((a: null | "hint" | "ask") => {
+    setExitAskState(a);
+    if (hintTimer.current) clearTimeout(hintTimer.current);
+    if (a === "hint") hintTimer.current = setTimeout(() => setExitAskState((x) => (x === "hint" ? null : x)), 1500);
+  }, []);
 
   useEffect(
     () =>
-      // the remote's Back / Esc only leaves the player (film, episode or channel); on every other
-      // page it does nothing, so it can't keep going back through everything you opened
+      // The remote's Back / Esc, one step at a time and never further than the menu:
+      // - a page may handle it itself first (the channel player goes to its category);
+      // - in a player or a page opened from a list (a film, a series, sources…): back to where you were;
+      // - on a menu page: from the content to its category list, then to the menu, then nothing.
       installSpatialNav(() => {
-        const path = window.location.pathname;
-        if (!path.startsWith("/play") && !path.startsWith("/watch")) return;
-        if (window.history.length > 1) router.history.back();
-        else void router.navigate({ to: path.startsWith("/play") ? "/movies" : "/channels" });
+        const ev = new Event(BACK_EVENT, { cancelable: true });
+        window.dispatchEvent(ev);
+        if (ev.defaultPrevented) return;
+        const path = window.location.pathname.replace(/\/$/, "") || "/";
+        if (!MENU_PAGES.includes(path)) {
+          if (window.history.length > 1) router.history.back();
+          else void router.navigate({ to: path.startsWith("/play") || path.startsWith("/movies") ? "/movies" : path.startsWith("/watch") ? "/channels" : "/" });
+          return;
+        }
+        const at = document.activeElement as HTMLElement | null;
+        if (at?.closest("nav")) {
+          // in the main menu: Back twice quickly asks whether to leave the app
+          if (!isNativeApp()) return;
+          const now = Date.now();
+          if (now - lastBack.current < 1500) {
+            lastBack.current = 0;
+            setExitAsk("ask");
+          } else {
+            lastBack.current = now;
+            setExitAsk("hint");
+          }
+          return;
+        }
+        const group = document.querySelector<HTMLElement>("main [data-group][data-current]") ?? document.querySelector<HTMLElement>("main [data-handle]");
+        if (group && at && at !== group && at.dataset["group"] === undefined && at.closest("main") && !at.closest("[data-column]")) {
+          focusEl(group);
+          return;
+        }
+        const menu = document.querySelector<HTMLElement>(`nav a[href="${path}"]`) ?? document.querySelector<HTMLElement>("nav [data-nav]");
+        if (menu) focusEl(menu);
       }),
-    [router],
+    [router, setExitAsk],
   );
 
+  // each page puts the focus on its first item; but when the app opens on Home, the main menu
+  // has it (on Home), not the channels
+  const opened = useRef(false);
   useEffect(() => {
-    const id = requestAnimationFrame(() => focusFirst(document.querySelector("main") ?? document));
+    const first = !opened.current;
+    opened.current = true;
+    const id = requestAnimationFrame(() => {
+      const menu = first && pathname === "/" ? document.querySelector<HTMLElement>("nav [data-current]") : null;
+      if (menu) focusEl(menu);
+      else focusFirst(document.querySelector("main") ?? document);
+    });
     return () => cancelAnimationFrame(id);
   }, [pathname]);
 
@@ -166,6 +214,49 @@ function RootComponent() {
           </main>
         </div>
       )}
+      {exitAsk === "hint" && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-12 z-50 flex justify-center">
+          <div className="rounded-2xl bg-background/95 px-10 py-5 text-3xl font-bold shadow-2xl">Press Back again to exit</div>
+        </div>
+      )}
+      {exitAsk === "ask" && <ExitDialog onStay={() => setExitAsk(null)} />}
     </QueryClientProvider>
+  );
+}
+
+/** "Exit KaraTV?" — Stay has the focus; ◀▶ choose, OK confirms, Back stays. */
+function ExitDialog({ onStay }: { onStay: () => void }) {
+  const before = useRef<HTMLElement | null>(null);
+  const [exit, setExit] = useState(false);
+  useEffect(() => {
+    before.current = document.activeElement as HTMLElement | null;
+    const stay = () => {
+      onStay();
+      before.current?.focus({ preventScroll: true });
+    };
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") setExit((x) => !x);
+      else if (e.key === "Enter") {
+        const leave = document.querySelector("[data-exit-choice][data-on]")?.getAttribute("data-exit-choice") === "exit";
+        if (leave) exitApp();
+        else stay();
+      } else if (e.key === "Escape" || e.key === "Backspace" || e.key === "GoBack" || e.key === "BrowserBack") stay();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onStay]);
+  const btn = (on: boolean) => `rounded-2xl px-12 py-5 text-3xl font-bold ${on ? "bg-primary text-primary-foreground shadow-[var(--focus-glow)]" : "bg-secondary"}`;
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/70">
+      <div className="rounded-3xl bg-card px-16 py-12 text-center shadow-2xl">
+        <div className="text-5xl font-black">Exit KaraTV?</div>
+        <div className="mt-10 flex justify-center gap-6">
+          <button type="button" data-exit-choice="stay" {...(!exit ? { "data-on": "" } : {})} className={btn(!exit)} onClick={onStay}>Stay</button>
+          <button type="button" data-exit-choice="exit" {...(exit ? { "data-on": "" } : {})} className={btn(exit)} onClick={() => exitApp()}>Exit</button>
+        </div>
+      </div>
+    </div>
   );
 }

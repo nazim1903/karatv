@@ -18,8 +18,15 @@ import { fmtTime, getNowNext, titleById } from "@/lib/data";
 import { nowNextOf, useChannels, useNowNext } from "@/lib/channels";
 import { liveStreamUrl } from "@/lib/xtream";
 import { useNow } from "@/lib/use-now";
+import { addRecent, FAV_GROUP, toggleFavourite, useFavourites } from "@/lib/live-prefs";
+import { focusEl, useBack } from "@/lib/spatial-nav";
+import type { Channel } from "@/lib/data";
+
+const LAST = "sofatv-last-channel";
 
 export const Route = createFileRoute("/watch/$id")({
+  // fav: opened from the favourites, so CH+/CH− go through the favourites
+  validateSearch: (s: Record<string, unknown>): { fav?: boolean } => (s["fav"] === true || s["fav"] === "true" ? { fav: true } : {}),
   head: () => ({
     meta: [
       { title: "KaraTV — Now playing" },
@@ -44,10 +51,32 @@ function toolbarButtons() {
 
 function Player() {
   const { id } = Route.useParams();
+  const { fav } = Route.useSearch();
   const navigate = useNavigate();
   const now = useNow();
-  const { channels, account, loading } = useChannels();
-  const ch = channels.find((c) => c.id === id);
+  const { channels: all, account, loading } = useChannels();
+  const ch = all.find((c) => c.id === id);
+  const favIds = useFavourites();
+  // CH+/CH− and the channel list stay in the category you came from
+  const favChannels = favIds.map((f) => all.find((c) => c.id === f)).filter((c): c is Channel => c !== undefined);
+  const inFavs = !!fav && favChannels.some((c) => c.id === id);
+  const channels = inFavs ? favChannels : ch ? all.filter((c) => c.group === ch.group) : all;
+  const [panel, setPanel] = useState(false);
+  const [numberTyped, setNumberTyped] = useState("");
+  const numberTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [focusLabel, setFocusLabel] = useState<string | null>(null);
+  const [favNote, setFavNote] = useState<string | null>(null);
+
+  // the last channel: the one watched before this one (for the "last channel" button)
+  const [last, setLast] = useState<string | null>(null);
+  useEffect(() => {
+    const before = sessionStorage.getItem(LAST + "-now");
+    if (before && before !== id) sessionStorage.setItem(LAST, before);
+    sessionStorage.setItem(LAST + "-now", id);
+    setLast(sessionStorage.getItem(LAST));
+    addRecent(id);
+  }, [id]);
+  const lastCh = last && last !== id ? all.find((c) => c.id === last) : undefined;
   const t = titleById(id);
   const [visible, setVisible] = useState(true);
   // picture shape: A on a keyboard, the ☰ menu button on the Fire Stick remote; remembered
@@ -112,15 +141,27 @@ function Player() {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       setVisible(false);
+      setPanel(false);
       // a hidden toolbar keeps no focus: OK then shows it again instead of pressing a hidden button
       if ((document.activeElement as HTMLElement | null)?.dataset["toolbar"] !== undefined) (document.activeElement as HTMLElement).blur();
-    }, 6000);
+    }, 8000);
   }, []);
 
+  // leaving goes to the channel's category, with this channel in focus
   const goBack = useCallback(() => {
-    if (window.history.length > 1) window.history.back();
-    else void navigate({ to: "/channels" });
+    const { ch, inFavs } = latest.current;
+    void navigate({ to: "/channels", search: { ...(ch ? { group: inFavs ? FAV_GROUP : ch.group, ch: ch.id } : {}) }, replace: true });
   }, [navigate]);
+  useBack(
+    useCallback(() => {
+      if (latest.current.panel) {
+        setPanel(false);
+        return true;
+      }
+      goBack();
+      return true;
+    }, [goBack]),
+  );
 
   // Full screen while watching: on by itself when the player opens (the OK/click that opened it
   // allows that), F or a double-click toggles it, and it ends when the player closes.
@@ -144,39 +185,79 @@ function Player() {
       if (!ch || channels.length < 2) return;
       const i = channels.findIndex((c) => c.id === ch.id);
       const n = channels[(i + step + channels.length) % channels.length];
-      if (n) void navigate({ to: "/watch/$id", params: { id: n.id }, replace: true });
+      if (n) open(n.id);
     },
+    [],
+  );
+  const open = useCallback(
+    (to: string) => void navigate({ to: "/watch/$id", params: { id: to }, search: latest.current.inFavs ? { fav: true } : {}, replace: true }),
     [navigate],
   );
+  const toggleFav = useCallback(() => {
+    const { ch } = latest.current;
+    if (!ch) return;
+    const on = toggleFavourite(ch.id);
+    setFavNote(on ? "★ Added to favourites" : "Removed from favourites");
+    setTimeout(() => setFavNote(null), 2500);
+  }, []);
 
-  const latest = useRef({ ch, channels, visible, videoKind: video.kind });
-  latest.current = { ch, channels, visible, videoKind: video.kind };
+  const latest = useRef({ ch, channels, visible, videoKind: video.kind, panel, inFavs, all, lastCh });
+  latest.current = { ch, channels, visible, videoKind: video.kind, panel, inFavs, all, lastCh };
 
-  // Keys: ▲▼ channel · ◀▶ move along the toolbar · OK presses the button in focus (or shows the
-  // toolbar) · M mute · + / − volume · A or ☰ picture size · F full screen · Back leaves.
+  // Keys: CH+/CH− (or Page Up/Down) channel · OK the channel list (or the button in focus) ·
+  // ▲▼◀▶ move along the toolbar, or through the channel list when it's open · digits type a
+  // channel number · M mute · + / − volume · A or ☰ picture size · F full screen · Back leaves.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const { videoKind } = latest.current;
+      const { videoKind, panel } = latest.current;
       if (e.key === "Escape" || e.key === "Backspace" || e.key === "GoBack" || e.key === "BrowserBack") return;
       e.preventDefault();
       e.stopImmediatePropagation();
       const k = e.key;
-      if (k === "a" || k === "A" || k === "ContextMenu" || k === "Menu") nextAspect();
+      const focused = document.activeElement as HTMLElement | null;
+      if (/^[0-9]$/.test(k)) {
+        // type a channel number: it opens 1.5 s after the last digit
+        setNumberTyped((t) => {
+          const typed = (t + k).slice(-4);
+          if (numberTimer.current) clearTimeout(numberTimer.current);
+          numberTimer.current = setTimeout(() => {
+            setNumberTyped("");
+            const n = latest.current.all.find((c) => c.number === Number(typed));
+            if (n) void navigate({ to: "/watch/$id", params: { id: n.id }, replace: true });
+          }, 1500);
+          return typed;
+        });
+      } else if (k === "ChannelUp" || k === "PageUp") zap(1);
+      else if (k === "ChannelDown" || k === "PageDown") zap(-1);
+      else if (panel && (k === "ArrowUp" || k === "ArrowDown")) {
+        const items = Array.from(document.querySelectorAll<HTMLElement>("[data-panel]"));
+        const at = items.indexOf(focused as HTMLElement);
+        const next = items[at < 0 ? 0 : Math.min(items.length - 1, Math.max(0, at + (k === "ArrowDown" ? 1 : -1)))];
+        if (next) focusEl(next);
+      } else if (panel && k === "ArrowLeft") setPanel(false);
+      else if (panel && k === "ArrowRight") {
+        /* stays in the list */
+      }
+      else if (panel && k === "Enter") {
+        const to = focused?.dataset["panel"];
+        setPanel(false);
+        if (to && to !== latest.current.ch?.id) open(to);
+      } else if (k === "a" || k === "A" || k === "ContextMenu" || k === "Menu") nextAspect();
       else if (k === "f" || k === "F") toggleFullscreen();
       else if (k === "m" || k === "M" || k === "AudioVolumeMute") toggleMute();
       else if (k === "+" || k === "=" || k === "AudioVolumeUp") setVolume(Math.min(1, Math.round((latestVolume.current + 0.1) * 10) / 10));
       else if (k === "-" || k === "_" || k === "AudioVolumeDown") setVolume(Math.max(0, Math.round((latestVolume.current - 0.1) * 10) / 10));
-      else if (k === "ArrowUp" || k === "ChannelUp") zap(1);
-      else if (k === "ArrowDown" || k === "ChannelDown") zap(-1);
-      else if (k === "ArrowLeft" || k === "ArrowRight") {
+      else if (k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown") {
+        // the arrows only move around the toolbar (a hidden toolbar just comes back first)
         const buttons = toolbarButtons();
-        const at = buttons.indexOf(document.activeElement as HTMLElement);
-        const next = at < 0 ? buttons[0] : buttons[Math.min(buttons.length - 1, Math.max(0, at + (k === "ArrowRight" ? 1 : -1)))];
+        const at = buttons.indexOf(focused as HTMLElement);
+        const step = k === "ArrowRight" || k === "ArrowDown" ? 1 : -1;
+        const next = at < 0 || !latest.current.visible ? buttons[at < 0 ? 0 : at] : buttons[Math.min(buttons.length - 1, Math.max(0, at + step))];
         next?.focus();
       } else if (k === "Enter") {
-        const focused = document.activeElement as HTMLElement | null;
         if (videoKind === "error" && focused?.dataset["toolbar"] === undefined) window.dispatchEvent(new Event("sofatv-retry"));
         else if (focused?.dataset["toolbar"] !== undefined && latest.current.visible) focused.click();
+        else if (latest.current.ch) setPanel(true);
         else toolbarButtons()[0]?.focus();
       }
       show();
@@ -186,10 +267,21 @@ function Player() {
       window.removeEventListener("keydown", onKey, true);
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [show, nextAspect, toggleMute, setVolume, zap]);
+  }, [show, nextAspect, toggleMute, setVolume, zap, open, navigate]);
+
+  // the label of the toolbar button in focus, shown under the toolbar
+  useEffect(() => {
+    const on = () => {
+      const a = document.activeElement as HTMLElement | null;
+      setFocusLabel(a?.dataset["toolbar"] !== undefined ? a.getAttribute("aria-label") : null);
+    };
+    document.addEventListener("focusin", on);
+    return () => document.removeEventListener("focusin", on);
+  }, []);
 
   // keep the info bar up while the channel is starting or has failed
-  const barShown = visible || video.kind !== "playing" || !src;
+  // (hidden while the channel list is open: the list shows what's on)
+  const barShown = !panel && (visible || video.kind !== "playing" || !src);
   const hue = ch?.hue ?? t?.hue ?? 250;
 
   if (!ch && !t) {
@@ -237,6 +329,15 @@ function Player() {
         <div className="pointer-events-none absolute top-12 left-16 rounded-2xl bg-background/80 px-8 py-4 text-3xl font-bold">{soundNote}</div>
       )}
 
+      {(favNote || numberTyped) && (
+        <div className="pointer-events-none absolute top-12 right-16 rounded-2xl bg-background/85 px-8 py-4 text-4xl font-bold tabular-nums">
+          {numberTyped ? <>Channel <span className="text-primary">{numberTyped}</span>_</> : favNote}
+        </div>
+      )}
+
+      {panel && ch && <ChannelPanel channels={channels} current={ch.id} title={inFavs ? FAV_GROUP : ch.group} now={now}
+        onPick={(to) => { setPanel(false); if (to !== ch.id) open(to); }} />}
+
       {aspectNote && (
         <div className="pointer-events-none absolute top-12 right-16 rounded-2xl bg-background/80 px-8 py-4 text-3xl font-bold">
           Picture: <span className="text-primary">{ASPECT_LABELS[aspect]}</span>
@@ -248,12 +349,12 @@ function Player() {
           {video.kind === "starting" ? (
             <div className="flex items-center gap-6 rounded-3xl bg-background/70 px-10 py-6 text-4xl font-semibold">
               <span className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-              Tuning to {ch?.name}…
+              {video.again ? "Reconnecting to" : "Tuning to"} {ch?.name}…
             </div>
           ) : (
             <div className="max-w-4xl rounded-3xl bg-background/80 px-12 py-8 text-center text-4xl font-semibold">
               {video.message}
-              <div className="mt-4 text-2xl text-muted-foreground">OK to try again · ▲▼ another channel · Back to leave</div>
+              <div className="mt-4 text-2xl text-muted-foreground">OK to try again · CH+ CH− another channel · Back to leave</div>
             </div>
           )}
         </div>
@@ -298,12 +399,58 @@ function Player() {
             fullscreen={fullscreen}
             onFullscreen={toggleFullscreen}
             onBack={goBack}
+            {...(ch
+              ? {
+                  onList: () => setPanel(true),
+                  favourite: favIds.includes(ch.id),
+                  onFavourite: toggleFav,
+                  ...(lastCh ? { onLast: () => open(lastCh.id), lastName: lastCh.name } : {}),
+                }
+              : {})}
           />
         </div>
         <div className="mt-3 text-lg text-muted-foreground">
-          {ch ? "▲▼ channel · ◀▶ buttons · OK select · M mute · + − volume · Back to exit" : "◀▶ buttons · OK select · M mute · + − volume · Back to exit"}
+          {focusLabel ? <span className="font-semibold text-foreground">{focusLabel}</span>
+            : ch ? "CH+ CH− channel · OK channel list · arrows for the buttons · Back to the category" : "Arrows for the buttons · OK select · Back to exit"}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** The channel list over the picture (OK while watching): ▲▼ move, OK switches, ◀ or Back closes. */
+function ChannelPanel({ channels, current, title, now, onPick }: { channels: Channel[]; current: string; title: string; now: number; onPick: (id: string) => void }) {
+  useEffect(() => {
+    const el = document.querySelector<HTMLElement>(`[data-panel="${CSS.escape(current)}"]`) ?? document.querySelector<HTMLElement>("[data-panel]");
+    if (el) {
+      el.focus({ preventScroll: true });
+      el.scrollIntoView({ block: "center" });
+    }
+  }, [current]);
+  return (
+    <div className="absolute inset-y-0 left-0 flex w-[38rem] flex-col bg-background/92 shadow-2xl">
+      <div className="px-10 pt-10 pb-4">
+        <div className="text-xl text-muted-foreground">Channels</div>
+        <div className="truncate text-4xl font-black">{title}</div>
+      </div>
+      <div className="no-scrollbar flex-1 space-y-2 overflow-y-auto px-6 pb-10">
+        {channels.map((c) => {
+          const nn = getNowNext(c, now);
+          return (
+            <button key={c.id} type="button" data-panel={c.id} onClick={(e) => { e.stopPropagation(); onPick(c.id); }}
+              className={`tv-focus-flat flex w-full items-center gap-4 rounded-2xl px-4 py-3 text-left ${c.id === current ? "bg-secondary" : ""}`}>
+              <span className="w-12 text-right text-xl font-bold tabular-nums opacity-70">{c.number}</span>
+              <ChannelLogo ch={c} />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-2xl font-bold">{c.name}</div>
+                {nn.now && <div className="truncate text-lg opacity-75">{nn.now.title}</div>}
+              </div>
+              {c.id === current && <span className="text-lg font-bold text-primary">▶</span>}
+            </button>
+          );
+        })}
+      </div>
+      <div className="px-10 pb-8 text-lg text-muted-foreground">▲▼ choose · OK watch · ◀ close</div>
     </div>
   );
 }

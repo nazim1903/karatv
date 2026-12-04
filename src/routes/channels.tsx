@@ -1,13 +1,18 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
-import { ChannelLogo, Progress } from "@/components/tv";
+import { useEffect, useState } from "react";
+import { CategoryColumn, ChannelLogo, Progress } from "@/components/tv";
 import { fmtTime, getNowNext } from "@/lib/data";
 import { useChannels } from "@/lib/channels";
+import { FAV_GROUP, toggleFavourite, useFavourites } from "@/lib/live-prefs";
+import { movedByUser, useFocusWhenLoaded } from "@/lib/spatial-nav";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/channels")({
-  validateSearch: (s: Record<string, unknown>): { group?: string } => (typeof s["group"] === "string" ? { group: s["group"] } : {}),
+  validateSearch: (s: Record<string, unknown>): { group?: string; ch?: string } => ({
+    ...(typeof s["group"] === "string" ? { group: s["group"] } : {}),
+    ...(typeof s["ch"] === "string" ? { ch: s["ch"] } : {}),
+  }),
   head: () => ({
     meta: [
       { title: "KaraTV — Channels" },
@@ -22,42 +27,70 @@ export const Route = createFileRoute("/channels")({
 });
 
 function Channels() {
-  const { group: initial } = Route.useSearch();
+  const { group: initial, ch: cameFrom } = Route.useSearch();
   const { channels, groups, source, loading, error } = useChannels();
+  const favIds = useFavourites();
+  const favs = favIds.map((id) => channels.find((c) => c.id === id)).filter((c) => c !== undefined);
   // real lists are long (hundreds of channels): no "All", start on the first group
   const live = source === "live";
-  const names = live ? groups : ["All", ...groups];
+  const names = [...(favs.length ? [FAV_GROUP] : []), ...(live ? groups : ["All", ...groups])];
   const [picked, setPicked] = useState<string | null>(initial ?? null);
   const group = picked && names.includes(picked) ? picked : (names[0] ?? "All");
   const now = useNow();
-  const list = group === "All" ? channels : channels.filter((c) => c.group === group);
+  const list = group === FAV_GROUP ? favs : group === "All" ? channels : channels.filter((c) => c.group === group);
+  // back from a channel: that channel has the focus; otherwise the group
+  const focusChannel = cameFrom && list.some((c) => c.id === cameFrom) ? cameFrom : null;
+  useFocusWhenLoaded(list.length > 0);
+
+  // Back: from a channel to its group, from the groups to the menu (see __root)
+
+  // ☰ on a channel: add to / remove from favourites
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "ContextMenu" && e.key !== "Menu") return;
+      const id = (document.activeElement as HTMLElement | null)?.dataset["channel"];
+      if (!id) return;
+      e.preventDefault();
+      const on = toggleFavourite(id);
+      const name = channels.find((c) => c.id === id)?.name ?? "Channel";
+      setNote(on ? `★ ${name} added to favourites` : `${name} removed from favourites`);
+      setTimeout(() => setNote(null), 2500);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [channels]);
 
   return (
-    <div className="flex h-screen">
-      <div className="no-scrollbar w-80 shrink-0 space-y-3 overflow-y-auto border-r border-border p-8">
+    <div className="relative flex h-screen">
+      <CategoryColumn label={group} width="w-80">
         <h1 className="mb-6 px-2 text-4xl font-black">Channels</h1>
         {names.map((g) => (
-          <button key={g} data-nav {...(g === group ? { "data-autofocus": "" } : {})}
-            onFocus={() => setPicked(g)} onClick={() => setPicked(g)}
+          <button key={g} data-nav data-group {...(g === group ? { "data-current": "" } : {})}
+            {...(g === group && !focusChannel ? { "data-autofocus": "" } : {})}
+            onFocus={() => { if (movedByUser()) setPicked(g); }} onClick={() => setPicked(g)}
             className={cn("tv-focus-flat w-full rounded-2xl px-6 py-4 text-left text-2xl font-semibold",
               g === group ? "bg-secondary text-primary" : "text-foreground")}>
             {g}
           </button>
         ))}
-      </div>
+      </CategoryColumn>
       <div className="no-scrollbar flex-1 scroll-py-8 space-y-4 overflow-y-auto p-8">
         {loading && <p className="p-4 text-3xl text-muted-foreground">Loading your channels…</p>}
         {error && <p className="p-4 text-3xl text-destructive">{error}</p>}
         {list.map((c) => {
           const nn = getNowNext(c, now);
+          const fav = favIds.includes(c.id);
           return (
-            <Link key={c.id} to="/watch/$id" params={{ id: c.id }} data-nav
+            <Link key={c.id} to="/watch/$id" params={{ id: c.id }} search={group === FAV_GROUP ? { fav: true } : {}}
+              data-nav data-channel={c.id} {...(c.id === focusChannel ? { "data-autofocus": "" } : {})}
               className="tv-focus-flat group flex items-center gap-6 rounded-2xl bg-card p-5">
               <span className="w-16 text-right text-2xl font-bold tabular-nums opacity-70">{c.number}</span>
               <ChannelLogo ch={c} />
               <div className="min-w-0 flex-1 space-y-2">
                 <div className="flex items-baseline gap-4">
                   <span className="truncate text-2xl font-bold">{c.name}</span>
+                  {fav && <span className="text-2xl text-primary group-focus:text-primary-foreground">★</span>}
                   {nn.now && <span className="truncate text-2xl opacity-90">· {nn.now.title}</span>}
                 </div>
                 {nn.now ? (
@@ -74,7 +107,13 @@ function Channels() {
             </Link>
           );
         })}
+        {list.length > 0 && (
+          <p className="px-4 pt-2 text-xl text-muted-foreground">☰ adds the channel in focus to your favourites (or removes it)</p>
+        )}
       </div>
+      {note && (
+        <div className="pointer-events-none absolute right-12 bottom-12 rounded-2xl bg-background/90 px-8 py-4 text-2xl font-bold shadow-lg">{note}</div>
+      )}
     </div>
   );
 }

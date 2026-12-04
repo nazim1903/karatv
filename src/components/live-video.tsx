@@ -46,7 +46,10 @@ export function videoBoxStyle(aspect: Aspect) {
   return { ...box, objectFit };
 }
 
-export type VideoState = { kind: "starting" } | { kind: "playing" } | { kind: "error"; message: string };
+export type VideoState = { kind: "starting"; again?: boolean } | { kind: "playing" } | { kind: "error"; message: string };
+
+/** A stream that drops is opened again by itself this many times before the error shows. */
+const RECONNECTS = 3;
 
 const ZAP_DELAY_MS = 450;
 
@@ -96,6 +99,10 @@ export function LiveVideo({
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const [attempt, setAttempt] = useState(0);
+  const reconnects = useRef(0);
+  useEffect(() => {
+    reconnects.current = 0;
+  }, [src]);
   const report = useRef(onState);
   report.current = onState;
   const forcedMute = useRef(onForcedMute);
@@ -115,8 +122,12 @@ export function LiveVideo({
     if (!el) return;
     let cancelled = false;
     let hls: import("hls.js").default | null = null;
-    report.current({ kind: "starting" });
-    const onPlaying = () => report.current({ kind: "playing" });
+    report.current(reconnects.current > 0 ? { kind: "starting", again: true } : { kind: "starting" });
+    const onPlaying = () => {
+      reconnects.current = 0;
+      report.current({ kind: "playing" });
+    };
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
     el.addEventListener("playing", onPlaying);
 
     const timer = window.setTimeout(async () => {
@@ -138,9 +149,16 @@ export function LiveVideo({
             hls?.recoverMediaError();
             return;
           }
-          report.current({ kind: "error", message: explain(String(data.details), data.response?.code) });
           hls?.destroy();
           hls = null;
+          // the stream dropped: close it and open it again (a few times) before giving up
+          if (reconnects.current < RECONNECTS && data.response?.code !== 404) {
+            reconnects.current += 1;
+            report.current({ kind: "starting", again: true });
+            retryTimer = setTimeout(() => setAttempt((n) => n + 1), 2000 * reconnects.current);
+            return;
+          }
+          report.current({ kind: "error", message: explain(String(data.details), data.response?.code) });
         });
         hls.loadSource(src);
         hls.attachMedia(el);
@@ -164,6 +182,7 @@ export function LiveVideo({
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      if (retryTimer) clearTimeout(retryTimer);
       el.removeEventListener("playing", onPlaying);
       // close the stream for real, so the one allowed connection is free for the next channel
       hls?.destroy();
@@ -175,7 +194,10 @@ export function LiveVideo({
 
   // OK after an error: try again
   useEffect(() => {
-    const retry = () => setAttempt((n) => n + 1);
+    const retry = () => {
+      reconnects.current = 0;
+      setAttempt((n) => n + 1);
+    };
     window.addEventListener("sofatv-retry", retry);
     return () => window.removeEventListener("sofatv-retry", retry);
   }, []);

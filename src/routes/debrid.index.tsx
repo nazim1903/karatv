@@ -176,7 +176,7 @@ function CatRow({ title, list }: { title: string; list: CatItem[] | undefined })
       {list.slice(0, 20).map((t) => (
         <Link key={t.imdb} to="/debrid/title/$type/$imdb" params={{ type: t.type as CatType, imdb: t.imdb }} data-nav className="tv-focus w-48 shrink-0 rounded-2xl">
           <VodPoster name={t.name} poster={t.poster} />
-          <div className="mt-3 truncate text-xl font-semibold">{t.name}</div>
+          <div className="mt-3 line-clamp-2 min-h-[2.5em] text-xl font-semibold leading-tight">{t.name}</div>
           <div className="mt-1 text-lg text-muted-foreground">{[t.year, t.rating ? `★ ${t.rating}` : null].filter(Boolean).join(" · ") || " "}</div>
         </Link>
       ))}
@@ -195,7 +195,7 @@ function AddonRow({ addon, list }: { addon: Addon; list: AddonCatalog }) {
           search={{ addon: addon.url, name: t.name, ...(t.poster ? { poster: t.poster } : {}) }}
           data-nav className="tv-focus w-48 shrink-0 rounded-2xl">
           <VodPoster name={t.name} poster={t.poster} />
-          <div className="mt-3 truncate text-xl font-semibold">{t.name}</div>
+          <div className="mt-3 line-clamp-2 min-h-[2.5em] text-xl font-semibold leading-tight">{t.name}</div>
           <div className="mt-1 text-lg text-muted-foreground">{t.year ?? " "}</div>
         </Link>
       ))}
@@ -218,7 +218,7 @@ function WatchCard({ w, manage }: { w: Watched; manage: boolean }) {
   const body = (
     <>
       <VodPoster name={w.title} poster={w.poster} />
-      <div className="mt-3 truncate text-xl font-semibold">{w.title}</div>
+      <div className="mt-3 line-clamp-2 min-h-[2.5em] text-xl font-semibold leading-tight">{w.title}</div>
       <div className="mt-1 mb-2 text-lg text-muted-foreground">{Math.max(1, Math.round((w.dur - w.pos) / 60))} min left</div>
       <Progress value={w.pos / w.dur} />
     </>
@@ -240,7 +240,7 @@ function LibraryCard({ item, manage, onRemove }: { item: LibraryItem; manage: bo
   const body = (
     <>
       <VodPoster name={name} poster={look?.poster ?? null} className={ready ? "" : "opacity-50"} />
-      <div className="mt-3 truncate text-xl font-semibold">{name}</div>
+      <div className="mt-3 line-clamp-2 min-h-[2.5em] text-xl font-semibold leading-tight">{name}</div>
       <div className="mt-1 text-lg text-muted-foreground">
         {ready
           ? [look?.year ?? parsed.year, parsed.season !== undefined ? `Season ${parsed.season}` : null].filter(Boolean).join(" · ") || " "

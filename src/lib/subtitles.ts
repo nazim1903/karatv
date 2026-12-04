@@ -40,16 +40,20 @@ export const LANG_NAMES: Record<string, string> = {
 };
 export const langName = (l: string) => LANG_NAMES[l] ?? l.toUpperCase();
 
-/** The choices for the default language in Settings (Türkçe first). */
-export const DEFAULT_LANG_CHOICES = ["tur", "eng", "ger", "fre", "spa", "ita", "dut", "rus", "ara", "per", "alb", "bos"];
+/** The language subtitles start in until another one (or Off) is chosen in Settings. */
+export const DEFAULT_SUB_LANG = "rum";
+
+/** The choices for the default language in Settings (Română first). */
+export const DEFAULT_LANG_CHOICES = ["rum", "tur", "eng", "ger", "fre", "spa", "ita", "dut", "rus", "ara", "per", "alb", "bos"];
 
 /** The service mixes code styles ("ger" / "deu"): find the code it used for a language. */
 export const sameLang = (langs: string[], want: string | null) => (want ? langs.find((l) => l === want || langName(l) === langName(want)) ?? null : null);
 
-/** Turkish, then English, then the rest by name. */
+/** The default language, then Turkish, then English, then the rest by name. */
 export function sortedLangs(files: SubFile[]): string[] {
   const langs = [...new Set(files.map((f) => f.lang))];
-  const rank = (l: string) => (l === "tur" ? 0 : l === "eng" ? 1 : 2);
+  const want = typeof window === "undefined" ? DEFAULT_SUB_LANG : savedSubPrefs().lang;
+  const rank = (l: string) => (want && langName(l) === langName(want) ? 0 : l === "tur" ? 1 : l === "eng" ? 2 : 3);
   return langs.sort((a, b) => rank(a) - rank(b) || langName(a).localeCompare(langName(b)));
 }
 
@@ -123,9 +127,11 @@ const PREFS = "sofatv-subs";
 export function savedSubPrefs(): SubPrefs {
   try {
     const v = JSON.parse(localStorage.getItem(PREFS) ?? "null") as Partial<SubPrefs> | null;
-    return { lang: typeof v?.lang === "string" ? v.lang : null, size: v?.size === "s" || v?.size === "l" ? v.size : "m" };
+    // nothing chosen yet → Romanian; "Off" chosen in Settings is kept as null
+    const lang = v && "lang" in v ? (typeof v.lang === "string" ? v.lang : null) : DEFAULT_SUB_LANG;
+    return { lang, size: v?.size === "s" || v?.size === "l" ? v.size : "m" };
   } catch {
-    return { lang: null, size: "m" };
+    return { lang: DEFAULT_SUB_LANG, size: "m" };
   }
 }
 export const saveSubPrefs = (p: SubPrefs) => {
@@ -135,7 +141,7 @@ export const saveSubPrefs = (p: SubPrefs) => {
 
 /** The saved defaults, kept up to date when Settings changes them. */
 export function useSubPrefs(): SubPrefs {
-  const [p, setP] = useState<SubPrefs>({ lang: null, size: "m" });
+  const [p, setP] = useState<SubPrefs>({ lang: DEFAULT_SUB_LANG, size: "m" });
   useEffect(() => {
     const read = () => setP(savedSubPrefs());
     read();

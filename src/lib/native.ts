@@ -5,7 +5,7 @@ import { saveWatched, type Watched } from "./vod";
  * Inside the Fire Stick / Android app, films and episodes play in the device's own video player
  * (MKV, HEVC, 4K, the subtitles and audio languages inside the file). These are the links to it.
  */
-type Bridge = { isApp(): boolean; play(json: string): void };
+type Bridge = { isApp(): boolean; play(json: string): void; request?(id: string, json: string): void; exit?(): void };
 type Done = { key: string; pos: number; dur: number; action: "back" | "ended" | "next" | "progress" | "restore"; meta?: Omit<Watched, "key" | "pos" | "dur" | "at"> };
 
 const bridge = (): Bridge | null =>
@@ -54,3 +54,36 @@ export function installNativeResults(): void {
     return true;
   };
 }
+
+/**
+ * fetch() for Real-Debrid: inside the app the request is made by the app itself (Real-Debrid
+ * refuses requests from the app's built-in browser); everywhere else it's the normal fetch.
+ */
+export function appFetch(url: string, init: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal } = {}): Promise<Response> {
+  const b = bridge();
+  if (!b?.request) return fetch(url, init);
+  const w = window as unknown as { __karatvHttp?: (id: string, r: { status?: number; body?: string; error?: string }) => void };
+  const waiting = (pending ??= new Map<string, (r: { status?: number; body?: string; error?: string }) => void>());
+  w.__karatvHttp ??= (id, r) => {
+    const done = waiting.get(id);
+    waiting.delete(id);
+    done?.(r);
+  };
+  const id = String(++lastId);
+  return new Promise((resolve, reject) => {
+    init.signal?.addEventListener("abort", () => {
+      waiting.delete(id);
+      reject(new Error("The request took too long."));
+    });
+    waiting.set(id, (r) => {
+      if (r.error !== undefined || r.status === undefined) reject(new TypeError(r.error ?? "Failed to fetch"));
+      else resolve(new Response(r.status === 204 ? null : (r.body ?? ""), { status: r.status }));
+    });
+    b.request!(id, JSON.stringify({ url, method: init.method ?? "GET", headers: init.headers ?? {}, ...(init.body !== undefined ? { body: init.body } : {}) }));
+  });
+}
+let pending: Map<string, (r: { status?: number; body?: string; error?: string }) => void> | undefined;
+let lastId = 0;
+
+/** Close the app (only inside the Fire Stick / Android app). */
+export const exitApp = () => bridge()?.exit?.();
