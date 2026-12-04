@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { AddonsSection, DebridSection } from "@/components/stream-settings";
+import { SubtitleSettings } from "@/components/subtitles";
 import { accountInfo, parsePlaylistLink, savePlaylistLink, savedPlaylistLink, type AccountInfo } from "@/lib/xtream";
 
 export const Route = createFileRoute("/settings")({
@@ -127,6 +128,7 @@ function Settings() {
 
       <DebridSection />
       <AddonsSection />
+      <SubtitleSettings />
     </div>
   );
 }

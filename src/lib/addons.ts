@@ -28,7 +28,7 @@ export type Addon = {
 };
 
 /**
- * Built-in torrent finder for normal films and series, used when a debrid account is set: it
+ * Built-in torrent finder for normal films and series, a backup when your add-ons have nothing: it
  * lists the torrents and the debrid service plays them. Only the IMDb number is sent to it,
  * never the debrid token.
  */
@@ -38,18 +38,6 @@ export const BUILTIN_TORRENTS: Addon = {
   types: ["movie", "series"],
   stream: { types: ["movie", "series"], idPrefixes: ["tt"] },
 };
-
-/** Your add-ons plus the built-in finder (unless you added Torrentio yourself). */
-export function withBuiltin(addons: Addon[], debrid: boolean): Addon[] {
-  if (!debrid || addons.some((a) => /torrentio/i.test(a.url))) return addons;
-  return [BUILTIN_TORRENTS, ...addons];
-}
-
-/** Browsers can't play most HEVC / Dolby Vision / remux files: put the easy ones first. */
-export function browserFriendlyFirst(list: Source[]): Source[] {
-  const hard = (s: Source) => (/hevc|x265|h\.?265|\bDV\b|dolby.?vision|remux|\b10.?bit/i.test(`${s.name} ${s.title} ${s.fileName ?? ""}`) ? 1 : 0);
-  return list.map((s, i) => ({ s, i, h: hard(s) })).sort((a, b) => a.h - b.h || a.i - b.i).map((x) => x.s);
-}
 
 // add-ons saved before catalogs existed only had `types` (they all gave sources)
 const streamPart = (a: Addon): AddonPart | null => (a.stream === undefined ? { types: a.types } : a.stream);

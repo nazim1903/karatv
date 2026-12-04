@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { findImdb } from "./addons";
 
 /**
@@ -38,6 +39,12 @@ export const LANG_NAMES: Record<string, string> = {
   kat: "ქართული", arm: "Հայերեն", hye: "Հայերեն", spn: "Español (LatAm)", ea: "Español (LatAm)", pt: "Português", ze: "中文",
 };
 export const langName = (l: string) => LANG_NAMES[l] ?? l.toUpperCase();
+
+/** The choices for the default language in Settings (Türkçe first). */
+export const DEFAULT_LANG_CHOICES = ["tur", "eng", "ger", "fre", "spa", "ita", "dut", "rus", "ara", "per", "alb", "bos"];
+
+/** The service mixes code styles ("ger" / "deu"): find the code it used for a language. */
+export const sameLang = (langs: string[], want: string | null) => (want ? langs.find((l) => l === want || langName(l) === langName(want)) ?? null : null);
 
 /** Turkish, then English, then the rest by name. */
 export function sortedLangs(files: SubFile[]): string[] {
@@ -121,7 +128,22 @@ export function savedSubPrefs(): SubPrefs {
     return { lang: null, size: "m" };
   }
 }
-export const saveSubPrefs = (p: SubPrefs) => localStorage.setItem(PREFS, JSON.stringify(p));
+export const saveSubPrefs = (p: SubPrefs) => {
+  localStorage.setItem(PREFS, JSON.stringify(p));
+  window.dispatchEvent(new Event(PREFS));
+};
+
+/** The saved defaults, kept up to date when Settings changes them. */
+export function useSubPrefs(): SubPrefs {
+  const [p, setP] = useState<SubPrefs>({ lang: null, size: "m" });
+  useEffect(() => {
+    const read = () => setP(savedSubPrefs());
+    read();
+    window.addEventListener(PREFS, read);
+    return () => window.removeEventListener(PREFS, read);
+  }, []);
+  return p;
+}
 
 export function useSubtitleList(ref: SubRef | undefined) {
   return useQuery({

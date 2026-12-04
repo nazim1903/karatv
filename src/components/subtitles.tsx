@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type RefObject } from "react";
-import { cueAt, langName, loadCues, saveSubPrefs, savedSubPrefs, sortedLangs, useSubtitleList, type Cue, type SubRef, type SubSize } from "@/lib/subtitles";
+import { cueAt, langName, loadCues, sameLang, saveSubPrefs, savedSubPrefs, sortedLangs, useSubtitleList, type Cue, type SubPrefs, type SubRef, type SubSize, DEFAULT_LANG_CHOICES, useSubPrefs } from "@/lib/subtitles";
 import { cn } from "@/lib/utils";
 
 /**
@@ -20,7 +20,8 @@ export function useSubtitles(ref: SubRef | undefined, video: RefObject<HTMLVideo
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const active = lang === undefined ? (prefs.lang && langs.includes(prefs.lang) ? prefs.lang : null) : lang;
+  // until you pick one here, the default language from Settings
+  const active = lang === undefined ? sameLang(langs, prefs.lang) : lang;
   const ofLang = files.filter((f) => f.lang === active);
   const file = ofLang[version % Math.max(1, ofLang.length)];
 
@@ -49,17 +50,15 @@ export function useSubtitles(ref: SubRef | undefined, video: RefObject<HTMLVideo
     return () => clearInterval(t);
   }, [cues, offset, video]);
 
+  // a choice here is for this film only; the default is set in Settings
   const choose = (l: string | null) => {
     setLang(l);
     setVersion(0);
     setOffset(0);
-    const p = { ...prefs, lang: l };
-    setPrefs(p);
-    saveSubPrefs(p);
   };
   const cycleSize = () => {
     const size: SubSize = prefs.size === "s" ? "m" : prefs.size === "m" ? "l" : "s";
-    const p = { ...prefs, size };
+    const p = { ...savedSubPrefs(), size };
     setPrefs(p);
     saveSubPrefs(p);
   };
@@ -90,6 +89,41 @@ export type SubtitleState = ReturnType<typeof useSubtitles>;
 
 const SIZES: Record<SubSize, string> = { s: "text-3xl", m: "text-4xl", l: "text-5xl" };
 const SIZE_LABELS: Record<SubSize, string> = { s: "Small", m: "Medium", l: "Large" };
+
+const SIZE_CHOICES: SubSize[] = ["s", "m", "l"];
+
+/** Settings: the subtitle language every film starts with, and the text size. */
+export function SubtitleSettings() {
+  const prefs = useSubPrefs();
+  const set = (p: Partial<SubPrefs>) => saveSubPrefs({ ...savedSubPrefs(), ...p });
+  const chip = "tv-focus-flat shrink-0 rounded-2xl px-8 py-4 text-2xl font-bold";
+  return (
+    <section className="mt-10 rounded-3xl bg-card p-10">
+      <h2 className="text-4xl font-black">Subtitles</h2>
+      <p className="mt-2 text-2xl text-muted-foreground">
+        Films and episodes start with this language when it's available. You can still change it in the player (press C) for one film.
+      </p>
+      <div className="mt-6 text-2xl font-bold">Default language</div>
+      <div className="mt-3 flex flex-wrap gap-3">
+        {[null, ...DEFAULT_LANG_CHOICES].map((l) => (
+          <button key={l ?? "off"} data-nav aria-pressed={prefs.lang === l} onClick={() => set({ lang: l })}
+            className={cn(chip, prefs.lang === l ? "bg-primary text-primary-foreground" : "bg-secondary")}>
+            {l ? langName(l) : "Off"}
+          </button>
+        ))}
+      </div>
+      <div className="mt-8 text-2xl font-bold">Text size</div>
+      <div className="mt-3 flex flex-wrap gap-3">
+        {SIZE_CHOICES.map((s) => (
+          <button key={s} data-nav aria-pressed={prefs.size === s} onClick={() => set({ size: s })}
+            className={cn(chip, prefs.size === s ? "bg-primary text-primary-foreground" : "bg-secondary")}>
+            {SIZE_LABELS[s]}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 /** The subtitle line over the picture; it moves up while the control bar is showing. */
 export function SubtitleText({ subs, raised, high }: { subs: SubtitleState; raised: boolean; high?: boolean }) {
