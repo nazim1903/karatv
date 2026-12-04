@@ -12,9 +12,9 @@ import { useFocusWhenLoaded } from "@/lib/spatial-nav";
 export const Route = createFileRoute("/debrid/$id")({
   head: () => ({
     meta: [
-      { title: "SofaTV — Debrid" },
+      { title: "KaraTV — Debrid" },
       { name: "description", content: "A film or series from your debrid account." },
-      { property: "og:title", content: "SofaTV — Debrid" },
+      { property: "og:title", content: "KaraTV — Debrid" },
       { property: "og:description", content: "A film or series from your debrid account." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

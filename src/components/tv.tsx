@@ -77,7 +77,7 @@ export function Sidebar() {
     <nav className="flex h-screen w-80 shrink-0 flex-col gap-3 border-r border-border bg-sidebar px-6 py-10">
       <div className="mb-8 px-4">
         <div className="text-3xl font-black tracking-tight">
-          Sofa<span className="text-primary">TV</span>
+          Kara<span className="text-primary">TV</span>
         </div>
         <div className="mt-1 text-2xl font-semibold text-muted-foreground tabular-nums">{fmtTime(now)}</div>
       </div>

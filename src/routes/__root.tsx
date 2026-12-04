@@ -84,10 +84,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "SofaTV" },
+      { title: "KaraTV" },
       { name: "description", content: "Live TV, guide, films and series — made for the remote." },
       { name: "author", content: "Lovable" },
-      { property: "og:title", content: "SofaTV" },
+      { property: "og:title", content: "KaraTV" },
       { property: "og:description", content: "Live TV, guide, films and series — made for the remote." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

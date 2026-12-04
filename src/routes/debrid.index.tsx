@@ -13,9 +13,9 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/debrid/")({
   head: () => ({
     meta: [
-      { title: "SofaTV — Debrid" },
+      { title: "KaraTV — Debrid" },
       { name: "description", content: "New and popular films and series, and your own." },
-      { property: "og:title", content: "SofaTV — Debrid" },
+      { property: "og:title", content: "KaraTV — Debrid" },
       { property: "og:description", content: "New and popular films and series, and your own." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

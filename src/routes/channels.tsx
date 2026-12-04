@@ -10,9 +10,9 @@ export const Route = createFileRoute("/channels")({
   validateSearch: (s: Record<string, unknown>): { group?: string } => (typeof s["group"] === "string" ? { group: s["group"] } : {}),
   head: () => ({
     meta: [
-      { title: "SofaTV — Channels" },
+      { title: "KaraTV — Channels" },
       { name: "description", content: "Browse live channels by group with what's on now." },
-      { property: "og:title", content: "SofaTV — Channels" },
+      { property: "og:title", content: "KaraTV — Channels" },
       { property: "og:description", content: "Browse live channels by group with what's on now." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

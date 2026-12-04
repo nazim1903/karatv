@@ -8,9 +8,9 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/guide")({
   head: () => ({
     meta: [
-      { title: "SofaTV — TV Guide" },
+      { title: "KaraTV — TV Guide" },
       { name: "description", content: "What's on now and later across every channel." },
-      { property: "og:title", content: "SofaTV — TV Guide" },
+      { property: "og:title", content: "KaraTV — TV Guide" },
       { property: "og:description", content: "What's on now and later across every channel." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

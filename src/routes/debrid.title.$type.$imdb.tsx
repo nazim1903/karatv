@@ -10,9 +10,9 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/debrid/title/$type/$imdb")({
   head: () => ({
     meta: [
-      { title: "SofaTV — Title" },
+      { title: "KaraTV — Title" },
       { name: "description", content: "A film or series from the catalog." },
-      { property: "og:title", content: "SofaTV — Title" },
+      { property: "og:title", content: "KaraTV — Title" },
       { property: "og:description", content: "A film or series from the catalog." },
       { property: "og:type", content: "video.movie" },
       { name: "twitter:card", content: "summary_large_image" },

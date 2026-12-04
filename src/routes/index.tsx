@@ -9,9 +9,9 @@ import { useNow } from "@/lib/use-now";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "SofaTV — Home" },
+      { title: "KaraTV — Home" },
       { name: "description", content: "Favourite channels, categories and new films." },
-      { property: "og:title", content: "SofaTV — Home" },
+      { property: "og:title", content: "KaraTV — Home" },
       { property: "og:description", content: "Favourite channels, categories and new films." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

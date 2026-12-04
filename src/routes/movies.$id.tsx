@@ -11,9 +11,9 @@ import { givesStream, useVisibleAddons } from "@/lib/addons";
 export const Route = createFileRoute("/movies/$id")({
   head: () => ({
     meta: [
-      { title: "SofaTV — Film or series" },
+      { title: "KaraTV — Film or series" },
       { name: "description", content: "Film or series details." },
-      { property: "og:title", content: "SofaTV — Film or series" },
+      { property: "og:title", content: "KaraTV — Film or series" },
       { property: "og:description", content: "Film or series details." },
       { property: "og:type", content: "video.movie" },
       { name: "twitter:card", content: "summary_large_image" },

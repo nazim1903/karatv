@@ -8,9 +8,9 @@ import { accountInfo, parsePlaylistLink, savePlaylistLink, savedPlaylistLink, ty
 export const Route = createFileRoute("/settings")({
   head: () => ({
     meta: [
-      { title: "SofaTV — Settings" },
+      { title: "KaraTV — Settings" },
       { name: "description", content: "Set your playlist and TV guide sources." },
-      { property: "og:title", content: "SofaTV — Settings" },
+      { property: "og:title", content: "KaraTV — Settings" },
       { property: "og:description", content: "Set your playlist and TV guide sources." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

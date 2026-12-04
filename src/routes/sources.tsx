@@ -44,9 +44,9 @@ export const Route = createFileRoute("/sources")({
   },
   head: () => ({
     meta: [
-      { title: "SofaTV — Sources" },
+      { title: "KaraTV — Sources" },
       { name: "description", content: "Sources from your add-ons." },
-      { property: "og:title", content: "SofaTV — Sources" },
+      { property: "og:title", content: "KaraTV — Sources" },
       { property: "og:description", content: "Sources from your add-ons." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

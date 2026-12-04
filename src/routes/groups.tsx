@@ -9,9 +9,9 @@ export const Route = createFileRoute("/groups")({
     s["kind"] === "films" || s["kind"] === "series" || s["kind"] === "live" ? { kind: s["kind"] } : {},
   head: () => ({
     meta: [
-      { title: "SofaTV — Channel groups" },
+      { title: "KaraTV — Channel groups" },
       { name: "description", content: "Choose which channel groups to show." },
-      { property: "og:title", content: "SofaTV — Channel groups" },
+      { property: "og:title", content: "KaraTV — Channel groups" },
       { property: "og:description", content: "Choose which channel groups to show." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

@@ -13,9 +13,9 @@ export const Route = createFileRoute("/movies/")({
   }),
   head: () => ({
     meta: [
-      { title: "SofaTV — Films & Series" },
+      { title: "KaraTV — Films & Series" },
       { name: "description", content: "Browse films and series." },
-      { property: "og:title", content: "SofaTV — Films & Series" },
+      { property: "og:title", content: "KaraTV — Films & Series" },
       { property: "og:description", content: "Browse films and series." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

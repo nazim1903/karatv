@@ -1,4 +1,4 @@
-# Sofa Stream Guide
+# KaraTV
 
 - A TV-style app at 1920×1080, dark theme, large text, readable from the sofa.
 - Everything usable with arrow keys, OK and Back:

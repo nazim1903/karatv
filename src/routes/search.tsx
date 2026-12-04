@@ -10,9 +10,9 @@ import { useNow } from "@/lib/use-now";
 export const Route = createFileRoute("/search")({
   head: () => ({
     meta: [
-      { title: "SofaTV — Search" },
+      { title: "KaraTV — Search" },
       { name: "description", content: "Find channels, films and series with the on-screen keyboard." },
-      { property: "og:title", content: "SofaTV — Search" },
+      { property: "og:title", content: "KaraTV — Search" },
       { property: "og:description", content: "Find channels, films and series with the on-screen keyboard." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

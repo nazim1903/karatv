@@ -8,9 +8,9 @@ import { useAddonSearch, useVisibleAddons } from "@/lib/addons";
 export const Route = createFileRoute("/debrid/search")({
   head: () => ({
     meta: [
-      { title: "SofaTV — Search films and series" },
+      { title: "KaraTV — Search films and series" },
       { name: "description", content: "Search every film and series." },
-      { property: "og:title", content: "SofaTV — Search films and series" },
+      { property: "og:title", content: "KaraTV — Search films and series" },
       { property: "og:description", content: "Search every film and series." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

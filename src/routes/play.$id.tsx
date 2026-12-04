@@ -26,9 +26,9 @@ export const Route = createFileRoute("/play/$id")({
   }),
   head: () => ({
     meta: [
-      { title: "SofaTV — Now playing" },
+      { title: "KaraTV — Now playing" },
       { name: "description", content: "Full-screen player." },
-      { property: "og:title", content: "SofaTV — Now playing" },
+      { property: "og:title", content: "KaraTV — Now playing" },
       { property: "og:description", content: "Full-screen player." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

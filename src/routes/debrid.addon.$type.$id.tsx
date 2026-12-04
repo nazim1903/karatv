@@ -15,9 +15,9 @@ export const Route = createFileRoute("/debrid/addon/$type/$id")({
   }),
   head: () => ({
     meta: [
-      { title: "SofaTV — Title" },
+      { title: "KaraTV — Title" },
       { name: "description", content: "A title from one of your add-ons." },
-      { property: "og:title", content: "SofaTV — Title" },
+      { property: "og:title", content: "KaraTV — Title" },
       { property: "og:description", content: "A title from one of your add-ons." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
