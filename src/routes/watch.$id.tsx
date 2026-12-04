@@ -74,7 +74,7 @@ function Player() {
     <div className="relative h-screen w-screen overflow-hidden bg-background" data-ready={ready ? "yes" : "no"}>
       <div className="absolute inset-0" style={{ animation: "drift 20s ease-in-out infinite",
         background: `radial-gradient(circle at 30% 40%, oklch(0.55 0.2 ${hue}), oklch(0.2 0.06 ${hue + 60}) 60%, oklch(0.1 0.02 265))` }} />
-      <div className="absolute inset-0 grid place-items-center">
+      <div className="absolute inset-x-0 top-24 grid place-items-center">
         <div className="text-center opacity-40">
           <div className="text-[12rem] font-black leading-none">{ch?.short ?? t?.title}</div>
           <div className="mt-4 text-3xl">Sample stream — add your playlist in Settings</div>
