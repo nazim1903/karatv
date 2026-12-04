@@ -1,0 +1,191 @@
+package tv.kara.app
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.View
+import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
+import java.io.IOException
+
+/**
+ * The KaraTV screens (the same app as on the PC) in a full-screen web view. The files are inside
+ * the app and served from https://appassets.androidplatform.net, so your login, token and history
+ * stay in this app's own storage on the Fire Stick. Films and episodes open in PlayerActivity.
+ */
+class MainActivity : Activity() {
+    private lateinit var web: WebView
+    private lateinit var loader: WebViewAssetLoader
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // the test copy can be inspected from the PC (never the real app)
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        hideSystemBars()
+
+        loader = WebViewAssetLoader.Builder()
+            .addPathHandler("/", SpaHandler())
+            .build()
+
+        web = WebView(this).apply {
+            setBackgroundColor(0xFF0D1220.toInt())
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.databaseEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            // the IPTV provider is often plain http while the app page is https
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            settings.userAgentString = settings.userAgentString + " KaraTV/1.0"
+            isFocusable = true
+            isFocusableInTouchMode = true
+            addJavascriptInterface(Bridge(), "KaraTVNative")
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                    loader.shouldInterceptRequest(request.url)
+
+                // links to other sites stay out of the app
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+                    request.url.host != HOST
+
+                override fun onPageFinished(view: WebView, url: String) {
+                    deliverPending()
+                    // the page may start before the app window has the focus: select the first item then
+                    view.postDelayed({
+                        view.evaluateJavascript(
+                            "(function(){var a=document.activeElement;if(!a||a===document.body||!a.matches('[data-nav]')){var e=document.querySelector('main [data-autofocus]')||document.querySelector('main [data-nav]')||document.querySelector('[data-nav]');if(e)e.focus();}})()",
+                            null,
+                        )
+                    }, 1200)
+                }
+            }
+        }
+        setContentView(web)
+        web.requestFocus()
+        if (savedInstanceState != null) web.restoreState(savedInstanceState)
+        else web.loadUrl(startUrl(intent))
+    }
+
+    /** A KaraTV address handed to the app (e.g. from the PC for testing) opens that screen. */
+    private fun startUrl(i: Intent?): String = i?.dataString?.takeIf { it.startsWith("https://$HOST/") } ?: "https://$HOST/"
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.dataString?.startsWith("https://$HOST/") == true) web.loadUrl(startUrl(intent))
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        web.saveState(outState)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun hideSystemBars() {
+        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+    }
+
+    /** The remote's Back goes to the app as Esc (it only leaves the player; elsewhere it does nothing). */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) sendKey("Escape")
+            return true
+        }
+        if (event.keyCode == KeyEvent.KEYCODE_MENU) {
+            if (event.action == KeyEvent.ACTION_DOWN) sendKey("ContextMenu")
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun sendKey(key: String) {
+        web.evaluateJavascript(
+            "(function(){var t=document.activeElement||document.body;t.dispatchEvent(new KeyboardEvent('keydown',{key:'$key',bubbles:true,cancelable:true}));})()",
+            null,
+        )
+    }
+
+    // --- the film player ----------------------------------------------------------------------
+
+    @Deprecated("startActivityForResult is enough here")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PLAY) return
+        val result = data?.getStringExtra(PlayerActivity.RESULT) ?: Progress.read(this) ?: return
+        Progress.clear(this)
+        web.evaluateJavascript("window.__karatvPlayerDone && window.__karatvPlayerDone($result)", null)
+    }
+
+    /** Progress kept by the player when the app was closed while a film was on. */
+    private fun deliverPending() {
+        val pending = Progress.read(this) ?: return
+        val o = JSONObject(pending).put("action", "restore")
+        web.evaluateJavascript("window.__karatvPlayerDone && window.__karatvPlayerDone($o)") { done ->
+            if (done == "true") Progress.clear(this)
+        }
+    }
+
+    inner class Bridge {
+        @JavascriptInterface fun isApp(): Boolean = true
+        @JavascriptInterface fun version(): String = "1.0"
+
+        /** {key, url, title, start, subs:[{url, lang, label}], next:boolean} */
+        @JavascriptInterface fun play(json: String) {
+            runOnUiThread {
+                @Suppress("DEPRECATION")
+                startActivityForResult(Intent(this@MainActivity, PlayerActivity::class.java).putExtra(PlayerActivity.REQUEST, json), PLAY)
+            }
+        }
+    }
+
+    /** The app's files; any address that isn't a file gets the app page (it shows the right screen). */
+    private inner class SpaHandler : WebViewAssetLoader.PathHandler {
+        override fun handle(path: String): WebResourceResponse? {
+            val clean = path.substringBefore('?').trimStart('/')
+            val file = if (clean.isEmpty() || !clean.substringAfterLast('/').contains('.')) "index.html" else clean
+            return try {
+                WebResourceResponse(mime(file), null, assets.open("www/$file"))
+            } catch (e: IOException) {
+                if (file == "index.html") null else try {
+                    WebResourceResponse("text/html", "utf-8", assets.open("www/index.html"))
+                } catch (e2: IOException) { null }
+            }
+        }
+    }
+
+    private fun mime(f: String) = when (f.substringAfterLast('.').lowercase()) {
+        "html" -> "text/html"
+        "js", "mjs" -> "text/javascript"
+        "css" -> "text/css"
+        "json" -> "application/json"
+        "svg" -> "image/svg+xml"
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "webp" -> "image/webp"
+        "ico" -> "image/x-icon"
+        "woff2" -> "font/woff2"
+        "woff" -> "font/woff"
+        "txt" -> "text/plain"
+        else -> "application/octet-stream"
+    }
+
+    companion object {
+        const val HOST = "appassets.androidplatform.net"
+        private const val PLAY = 7
+    }
+}

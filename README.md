@@ -34,3 +34,36 @@ cd <repository-name>
 npm i
 npm run dev
 ```
+
+## Fire Stick app
+
+The `android/` folder is the Fire Stick / Android TV app. It holds the same KaraTV screens,
+and films and episodes play in the device's own video player. That player handles MKV, HEVC
+and 4K, the subtitles and audio languages inside the file, and the online subtitles.
+Your login, tokens and history stay on the device.
+
+Build (Windows, PowerShell, from the project folder):
+
+```powershell
+npm run build:android                      # the screens, made to suit older TV web engines
+$env:JAVA_HOME = "$env:USERPROFILE\Tools\jdk-21.0.13.1+2"
+cd android; .\gradlew.bat assembleRelease  # -> android\app\build\outputs\apk\release\app-release.apk
+```
+
+Install on the Fire Stick (once: Settings → My Fire TV → About → press OK on the name 7 times;
+then Developer options → ADB debugging ON; the IP is under About → Network):
+
+```powershell
+.\install-on-firestick.ps1 192.168.x.x
+```
+
+The signing key is outside the repo (`%USERPROFILE%\Tools\karatv-signing`). Keep a backup:
+updates only install over the app when they're signed with the same key.
+
+Notes:
+- `vite.android.config.ts` builds the screens as plain files. The web/Lovable build
+  (`vite.config.ts`) isn't affected.
+- `scripts/android-css.mjs` rewrites the styles for older TV web engines.
+- `src/lib/native.ts` is where a film is handed to the device's player.
+- The debug build (`assembleDebug`) is a separate "KaraTV test" app that can be driven from
+  the PC for testing.

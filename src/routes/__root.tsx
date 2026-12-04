@@ -1,4 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { installPolyfills } from "@/lib/polyfills";
+import { installNativeResults } from "@/lib/native";
 import {
   Outlet,
   Link,
@@ -15,6 +17,10 @@ import { installSpatialNav, focusFirst } from "../lib/spatial-nav";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+
+// older TV web engines; and the Fire Stick app handing finished films back to the watch history
+installPolyfills();
+installNativeResults();
 
 function NotFoundComponent() {
   return (

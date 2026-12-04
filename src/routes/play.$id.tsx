@@ -2,7 +2,8 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Captions, Pause, Play, RotateCcw, RotateCw, SkipForward, ArrowLeft } from "lucide-react";
 import { SubtitlePanel, SubtitleText, useSubtitles } from "@/components/subtitles";
-import { langName, readSubRef, type SubRef } from "@/lib/subtitles";
+import { langName, readSubRef, sameLang, savedSubPrefs, sortedLangs, useSubtitleList, type SubRef } from "@/lib/subtitles";
+import { onNativeDone, playNative, useNativeApp } from "@/lib/native";
 import { ASPECTS, ASPECT_LABELS, saveAspect, savedAspect, saveVolume, savedVolume, videoBoxStyle, type Aspect } from "@/components/live-video";
 import { Btn, ScreenControls, VolumeControls } from "@/components/player-controls";
 import { useAccount } from "@/lib/channels";
@@ -307,8 +308,81 @@ function VodPlayer() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [show, nextAspect, toggleMute, setVolume, togglePlay, seekBy, playNext, state, toggleSubs, subsOpen]);
 
+  // --- inside the Fire Stick app: the device's own player plays it -------------------------
+  const native = useNativeApp();
+  const subList = useSubtitleList(search.subs);
+  const launched = useRef<string | null>(null);
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (!native) return;
+    setWaited(false);
+    // don't wait for the subtitle list / episode list for ever
+    const t = setTimeout(() => setWaited(true), 6000);
+    return () => clearTimeout(t);
+  }, [native, id]);
+  useEffect(() => {
+    if (!native || !src || launched.current === id) return;
+    const ready =
+      waited ||
+      ((!search.subs || !subList.isPending) && (!sr || sr.imdb || !sr.name || search.adult || !matched.isPending) && (!isEpisode || !search.series || !series.isPending));
+    if (!ready) return;
+    launched.current = id;
+    const prefs = savedSubPrefs();
+    const files = subList.data ?? [];
+    const want = sameLang(sortedLangs(files), prefs.lang);
+    const pick = [
+      ...files.filter((f) => f.lang === want).slice(0, 3),
+      ...files.filter((f) => f.lang !== want && (f.lang === "tur" || f.lang === "eng")).slice(0, 3),
+    ];
+    const own = getWatched(id);
+    let start = search.from ?? (own ? Math.max(0, own.pos - 5) : 0);
+    if (search.from === undefined && !own && same.current) {
+      const o = otherSource(id, same.current);
+      if (o) start = Math.max(0, o.pos - 5);
+    }
+    playNative({
+      key: id,
+      url: src,
+      title: search.title,
+      start,
+      lang: prefs.lang,
+      size: prefs.size,
+      next: !!next,
+      subs: pick.map((f) => ({ url: f.url, lang: f.lang, label: langName(f.lang) })),
+      meta: {
+        title: search.title,
+        poster: search.poster ?? null,
+        ext: search.ext,
+        ...(search.series ? { seriesId: search.series } : {}),
+        ...(search.url ? { url: search.url } : {}),
+        ...(search.adult ? { adult: true } : {}),
+        ...(search.subs ? { subs: search.subs } : {}),
+        ...(same.current ? { same: same.current } : {}),
+      },
+    });
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(
+    () =>
+      onNativeDone((d) => {
+        if (d.key !== id) return;
+        if (d.action === "next") playNext();
+        else goBack();
+      }),
+    [id, playNext, goBack],
+  );
+
   const barShown = visible || paused || state !== "playing" || subsOpen;
   const ToggleIcon = paused ? Play : Pause;
+
+  if (native && src)
+    return (
+      <div className="grid h-screen w-screen place-items-center bg-black">
+        <div className="text-center">
+          <div className="text-5xl font-black">{search.title}</div>
+          <div className="mt-6 text-3xl text-muted-foreground">Opening the player…</div>
+        </div>
+      </div>
+    );
 
   if (!src) return <div className="grid h-screen place-items-center text-3xl">Add your playlist in Settings first. Press Back.</div>;
 

@@ -1,3 +1,4 @@
+import { isNativeApp } from "@/lib/native";
 import type { ReactNode } from "react";
 import { ArrowLeft, ChevronDown, ChevronUp, Maximize, Minimize, Minus, Plus, RectangleHorizontal, Volume1, Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -82,9 +83,9 @@ export function ScreenControls(p: { aspectLabel: string; onAspect: () => void; f
   return (
     <>
       <Btn label="Picture size" onClick={p.onAspect} wide><RectangleHorizontal className="h-8 w-8" />{p.aspectLabel}</Btn>
-      <Btn label={p.fullscreen ? "Exit full screen" : "Full screen"} onClick={p.onFullscreen}>
+      {!isNativeApp() && <Btn label={p.fullscreen ? "Exit full screen" : "Full screen"} onClick={p.onFullscreen}>
         {p.fullscreen ? <Minimize className="h-8 w-8" /> : <Maximize className="h-8 w-8" />}
-      </Btn>
+      </Btn>}
     </>
   );
 }
