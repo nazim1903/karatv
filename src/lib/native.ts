@@ -3,15 +3,22 @@ import { saveWatched, type Watched } from "./vod";
 
 /**
  * Inside the Fire Stick / Android app, films and episodes play in the device's own video player
- * (MKV, HEVC, 4K, the subtitles and audio languages inside the file). These are the links to it.
+ * (in the Windows app: mpv) — MKV, HEVC, 4K, the subtitles and audio languages inside the file.
+ * These are the links to it.
  */
-type Bridge = { isApp(): boolean; play(json: string): void; request?(id: string, json: string): void; exit?(): void };
+type Bridge = { isApp(): boolean; desktop?(): boolean; play(json: string): void; request?(id: string, json: string): void; exit?(): void };
 type Done = { key: string; pos: number; dur: number; action: "back" | "ended" | "next" | "progress" | "restore"; meta?: Omit<Watched, "key" | "pos" | "dur" | "at"> };
 
 const bridge = (): Bridge | null =>
   typeof window !== "undefined" ? ((window as unknown as { KaraTVNative?: Bridge }).KaraTVNative ?? null) : null;
 
 export const isNativeApp = () => !!bridge();
+
+/** The Fire Stick / Android app (a TV: its remote works the TV's volume). The Windows app is a PC. */
+export const isTvApp = () => {
+  const b = bridge();
+  return !!b && !b.desktop?.();
+};
 
 /** True inside the app (decided after the page starts, so the first render matches). */
 export function useNativeApp(): boolean {

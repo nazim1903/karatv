@@ -1,0 +1,80 @@
+{
+  "name": "karatv-desktop",
+  "productName": "KaraTV",
+  "version": "1.0.1",
+  "description": "KaraTV for Windows",
+  "author": "KaraTV",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "mpv": "node get-mpv.mjs",
+    "web": "node build-web.mjs",
+    "dist": "node build-web.mjs && electron-builder --win nsis --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.6.2"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "tv.kara.desktop",
+    "productName": "KaraTV",
+    "copyright": "KaraTV",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "build/icon.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "www",
+        "to": "www"
+      },
+      {
+        "from": "mpv-config",
+        "to": "mpv-config"
+      },
+      {
+        "from": "mpv",
+        "to": "mpv",
+        "filter": [
+          "mpv.exe",
+          "d3dcompiler_43.dll",
+          "mpv/**",
+          "KARATV-SOURCE.txt"
+        ]
+      }
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "KaraTV-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "KaraTV",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true
+    }
+  }
+}

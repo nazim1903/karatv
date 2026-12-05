@@ -1,4 +1,4 @@
-import { isNativeApp } from "@/lib/native";
+import { isNativeApp, isTvApp } from "@/lib/native";
 import { useEffect, useRef, useState } from "react";
 
 /**
@@ -69,7 +69,7 @@ export function soundBlocked(e: unknown): boolean {
 }
 export function savedVolume(): { volume: number; muted: boolean } {
   // on the Fire Stick the remote's volume buttons work the TV: the app stays at full volume
-  if (isNativeApp()) return { volume: 1, muted: false };
+  if (isTvApp()) return { volume: 1, muted: false };
   try {
     const v = JSON.parse(localStorage.getItem(VOLUME_KEY) ?? "null") as { volume?: number; muted?: boolean } | null;
     const volume = typeof v?.volume === "number" && v.volume >= 0 && v.volume <= 1 ? v.volume : 1;

@@ -1,4 +1,4 @@
-import { isNativeApp } from "@/lib/native";
+import { isTvApp } from "@/lib/native";
 import type { ReactNode } from "react";
 import { ArrowLeft, ChevronDown, ChevronUp, History, List, Maximize, Star, Minimize, Minus, Plus, RectangleHorizontal, Volume1, Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -54,7 +54,7 @@ export function Btn({ label, onClick, children, wide }: { label: string; onClick
 /** Mute, volume − [bar] +, and the level. */
 export function VolumeControls(p: { muted: boolean; volume: number; onMute: () => void; onVolume: (v: number) => void }) {
   // on the Fire Stick the TV's own volume (the remote's buttons) is used instead
-  if (isNativeApp()) return null;
+  if (isTvApp()) return null;
   const level = p.muted ? 0 : p.volume;
   const VolIcon = p.muted || p.volume === 0 ? VolumeX : p.volume < 0.5 ? Volume1 : Volume2;
   return (
@@ -91,7 +91,7 @@ export function ScreenControls(p: { aspectLabel: string; onAspect: () => void; f
   return (
     <>
       <Btn label="Picture size" onClick={p.onAspect} wide><RectangleHorizontal className="h-8 w-8" />{p.aspectLabel}</Btn>
-      {!isNativeApp() && <Btn label={p.fullscreen ? "Exit full screen" : "Full screen"} onClick={p.onFullscreen}>
+      {!isTvApp() && <Btn label={p.fullscreen ? "Exit full screen" : "Full screen"} onClick={p.onFullscreen}>
         {p.fullscreen ? <Minimize className="h-8 w-8" /> : <Maximize className="h-8 w-8" />}
       </Btn>}
     </>
@@ -116,7 +116,7 @@ export function PlayerControls(p: ControlsProps) {
         </>
       )}
 
-      {!isNativeApp() && (
+      {!isTvApp() && (
         <>
           <div className="mx-2 h-10 w-px bg-foreground/20" />
           <VolumeControls muted={p.muted} volume={p.volume} onMute={p.onMute} onVolume={p.onVolume} />
