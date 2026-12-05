@@ -132,17 +132,14 @@ export function Sidebar() {
 }
 
 /**
- * A page's category list (channel groups, film categories). Shown while it has the focus; once
- * you pick a category (OK) the focus goes into the page and the list disappears. ◀ at the page's
- * left edge (or Back) brings it back on the current category (data-group + data-current).
+ * A page's category list (channel groups, film categories). It always stays on screen; OK on a
+ * category sends the focus into the page, and ◀ at the page's left edge (or Back) returns to it
+ * on the current category (data-group + data-current).
  */
 export function CategoryColumn({ width = "w-96", children }: { width?: string; children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null);
-  const open = useFocusInside(box, true);
   return (
-    <div ref={box} data-column {...(!open ? { "data-closed": "" } : {})}
-      className={cn("h-screen shrink-0 overflow-hidden transition-[width] duration-200", open ? `${width} border-r border-border` : "w-0")}>
-      <div className={cn("no-scrollbar h-full space-y-3 overflow-y-auto p-8", width)}>{children}</div>
+    <div data-column className={cn("h-screen shrink-0 overflow-hidden border-r border-border", width)}>
+      <div className="no-scrollbar h-full space-y-3 overflow-y-auto p-8">{children}</div>
     </div>
   );
 }
