@@ -24,7 +24,50 @@ export function focusEl(el: HTMLElement) {
     return;
   }
   el.focus({ preventScroll: true });
-  el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  scrollToShow(el);
+}
+
+/** The nearest box around el that scrolls that way (null: nothing to scroll). */
+function scroller(el: HTMLElement, axis: "x" | "y"): HTMLElement | null {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const s = getComputedStyle(p);
+    const overflow = axis === "y" ? s.overflowY : s.overflowX;
+    const room = axis === "y" ? p.scrollHeight > p.clientHeight : p.scrollWidth > p.clientWidth;
+    if (room && (overflow === "auto" || overflow === "scroll")) return p;
+  }
+  return null;
+}
+
+/**
+ * Smoothly brings el fully into view, like scrollIntoView({ block/inline: "nearest" }) (keeping
+ * the scroll-padding margin). Worked out by hand: on the Fire Stick a smooth scrollIntoView that
+ * had to go UP did nothing, so ▲ in Settings left the page stuck at the bottom; scrollBy works.
+ */
+function scrollToShow(el: HTMLElement) {
+  const r = el.getBoundingClientRect();
+  for (const axis of ["y", "x"] as const) {
+    const box = scroller(el, axis);
+    if (!box) continue;
+    const b = box.getBoundingClientRect();
+    const s = getComputedStyle(box);
+    const pad = (v: string) => parseFloat(v) || 0;
+    const [start, end, padStart, padEnd] =
+      axis === "y"
+        ? [r.top - b.top - box.clientTop, r.bottom - b.top - box.clientTop, pad(s.scrollPaddingTop), pad(s.scrollPaddingBottom)]
+        : [r.left - b.left - box.clientLeft, r.right - b.left - box.clientLeft, pad(s.scrollPaddingLeft), pad(s.scrollPaddingRight)];
+    const size = axis === "y" ? box.clientHeight : box.clientWidth;
+    const room = size - padStart - padEnd;
+    let by = 0;
+    // too tall to fit: show its start; otherwise move the least that shows all of it
+    if (start < padStart || end - start > room) by = start - padStart;
+    else if (end > size - padEnd) by = end - (size - padEnd);
+    // the first row of the page: go right to the top, so its heading shows too
+    if (axis === "y" && by < 0) {
+      const above = Array.from(box.querySelectorAll<HTMLElement>(SEL)).some((o) => o !== el && o.getBoundingClientRect().bottom <= r.top);
+      if (!above) by = -box.scrollTop;
+    }
+    if (Math.abs(by) >= 1) box.scrollBy(axis === "y" ? { top: by, behavior: "smooth" } : { left: by, behavior: "smooth" });
+  }
 }
 
 /** Whether the remote moved the focus since the page put it somewhere by itself. */
