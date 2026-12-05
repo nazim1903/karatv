@@ -299,6 +299,8 @@ function Player() {
       className={`relative h-screen w-screen overflow-hidden bg-black ${barShown ? "" : "cursor-none"}`}
       onDoubleClick={toggleFullscreen}
       onMouseMove={show}
+      // a tap on a phone shows the controls (a finger makes no mouse movement)
+      onPointerDown={show}
     >
       {src ? (
         <LiveVideo

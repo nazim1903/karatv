@@ -1,6 +1,6 @@
 import { useFavourites, useRecent } from "@/lib/live-prefs";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChannelLogo, Poster, Progress, Row, VodPoster } from "@/components/tv";
+import { ChannelLogo, Poster, Progress, Row, useTouchScreen, VodPoster } from "@/components/tv";
 import { FAVOURITE_IDS, TITLES, getNowNext } from "@/lib/data";
 import { chosenGroupIds, useChannels, useGroupChoice } from "@/lib/channels";
 import { groupLabel } from "@/lib/xtream";
@@ -23,6 +23,7 @@ export const Route = createFileRoute("/")({
 
 function Home() {
   const now = useNow();
+  const touch = useTouchScreen();
   const { channels, groups, source, account } = useChannels();
   const live = source === "live";
   // sample: the design's picks; real: the first channels of the first group (favourites come later)
@@ -74,7 +75,7 @@ function Home() {
 
       {recent.length > 0 && <Row title="Recently watched">{recent.map((c) => channelCard(c, false))}</Row>}
 
-      <Row title={mine.length || !live ? "Favourite channels" : "Popular channels · ☰ in Channels adds favourites"}>
+      <Row title={mine.length || !live ? "Favourite channels" : touch ? "Popular channels · hold a channel in Channels to add it to favourites" : "Popular channels · ☰ in Channels adds favourites"}>
         {favs.map((c) => channelCard(c, mine.length > 0))}
       </Row>
 

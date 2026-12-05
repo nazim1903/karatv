@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { CategoryColumn, ChannelLogo, Progress } from "@/components/tv";
+import { CategoryColumn, ChannelLogo, Progress, useTouchScreen } from "@/components/tv";
 import { fmtTime, getNowNext } from "@/lib/data";
 import { useChannels } from "@/lib/channels";
 import { FAV_GROUP, toggleFavourite, useFavourites } from "@/lib/live-prefs";
@@ -27,6 +27,7 @@ export const Route = createFileRoute("/channels")({
 });
 
 function Channels() {
+  const touch = useTouchScreen();
   const { group: initial, ch: cameFrom } = Route.useSearch();
   const { channels, groups, source, loading, error } = useChannels();
   const favIds = useFavourites();
@@ -51,21 +52,39 @@ function Channels() {
 
   // Back: from a channel to its group, from the groups to the menu (see __root)
 
-  // ☰ on a channel: add to / remove from favourites
+  // ☰ on a channel (or holding it on a phone): add to / remove from favourites
   const [note, setNote] = useState<string | null>(null);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "ContextMenu" && e.key !== "Menu") return;
-      const id = (document.activeElement as HTMLElement | null)?.dataset["channel"];
-      if (!id) return;
-      e.preventDefault();
+    const toggle = (id: string) => {
       const on = toggleFavourite(id);
       const name = channels.find((c) => c.id === id)?.name ?? "Channel";
       setNote(on ? `★ ${name} added to favourites` : `${name} removed from favourites`);
       setTimeout(() => setNote(null), 2500);
     };
+    let keyAt = 0;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "ContextMenu" && e.key !== "Menu") return;
+      keyAt = Date.now();
+      const id = (document.activeElement as HTMLElement | null)?.dataset["channel"];
+      if (!id) return;
+      e.preventDefault();
+      toggle(id);
+    };
+    const onHold = (e: MouseEvent) => {
+      // only a finger held down: the ☰ key and a mouse's right button send this too
+      const kind = (e as MouseEvent & { pointerType?: string }).pointerType;
+      if (Date.now() - keyAt < 1500 || (kind !== undefined && kind !== "touch")) return;
+      const id = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-channel]")?.dataset["channel"];
+      if (!id) return;
+      e.preventDefault();
+      toggle(id);
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("contextmenu", onHold);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("contextmenu", onHold);
+    };
   }, [channels]);
 
   return (
@@ -116,7 +135,7 @@ function Channels() {
           );
         })}
         {list.length > 0 && (
-          <p className="px-4 pt-2 text-xl text-muted-foreground">☰ adds the channel in focus to your favourites (or removes it)</p>
+          <p className="px-4 pt-2 text-xl text-muted-foreground">{touch ? "Hold a channel to add it to your favourites (or remove it)" : "☰ adds the channel in focus to your favourites (or removes it)"}</p>
         )}
       </div>
       {note && (

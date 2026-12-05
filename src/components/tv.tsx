@@ -69,6 +69,22 @@ const NAV = [
 ] as const;
 
 /** Whether the remote's focus is inside the box (follows every focus change). */
+/**
+ * A phone or tablet (touch is the main way in, not a remote): true after the page starts, so the
+ * first render matches the TV.
+ */
+export function useTouchScreen(): boolean {
+  const [touch, setTouch] = useState(false);
+  useEffect(() => {
+    const q = window.matchMedia("(pointer: coarse)");
+    const on = () => setTouch(q.matches && navigator.maxTouchPoints > 0);
+    on();
+    q.addEventListener?.("change", on);
+    return () => q.removeEventListener?.("change", on);
+  }, []);
+  return touch;
+}
+
 function useFocusInside(box: React.RefObject<HTMLElement | null>, initial: boolean) {
   const [inside, setInside] = useState(initial);
   useEffect(() => {
@@ -86,6 +102,8 @@ function useFocusInside(box: React.RefObject<HTMLElement | null>, initial: boole
  * The main menu. While it has the remote's focus it is shown; once you pick something it
  * disappears and the page gets the whole screen. ◀ at the page's left edge (or Back) brings it back.
  * (Hidden, it stays in the page with no width, marked data-closed, so ◀ can still reach it.)
+ * On a phone it always stays: there is no remote focus to bring it back, and a menu that comes
+ * and goes moves the page under the finger.
  */
 export function Sidebar() {
   const { pathname } = useLocation();
@@ -93,11 +111,12 @@ export function Sidebar() {
   // Debrid shows only once a debrid account is added in Settings
   const hasDebrid = useDebrid() !== null;
   const nav = useRef<HTMLElement>(null);
-  const open = useFocusInside(nav, false);
+  const touch = useTouchScreen();
+  const open = useFocusInside(nav, false) || touch;
   return (
     <nav data-column ref={nav} {...(!open ? { "data-closed": "" } : {})}
       className={cn("h-screen shrink-0 overflow-hidden bg-sidebar transition-[width] duration-200", open ? "w-80 border-r border-border" : "w-0")}>
-      <div className="flex h-full w-80 flex-col gap-3 px-6 py-10">
+      <div className="no-scrollbar flex h-full w-80 flex-col gap-3 overflow-y-auto px-6 py-10">
         <div className="mb-8 px-4">
           <div className="text-3xl font-black tracking-tight">
             Kara<span className="text-primary">TV</span>
@@ -124,7 +143,7 @@ export function Sidebar() {
           );
         })}
         <div className="mt-auto px-4 text-lg leading-snug text-muted-foreground">
-          Arrows to move · OK to select · ◀ for this menu
+          {touch ? "Tap to choose · Back to go back" : "Arrows to move · OK to select · ◀ for this menu"}
         </div>
       </div>
     </nav>

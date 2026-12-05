@@ -1,10 +1,12 @@
 import { useEffect } from "react";
+import { useTouchScreen } from "@/components/tv";
 
 const KEYS = "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ1234567890".split("");
 
 /**
  * The on-screen keyboard for the remote, with the typed text above it. A real keyboard works
- * too (PC / Mac): letters, space and Backspace go straight into the text.
+ * too (PC / Mac): letters, space and Backspace go straight into the text. On a phone it is a
+ * normal text box with the phone's own keyboard instead.
  */
 export function Keyboard({ value, onChange, placeholder = "Type a name…" }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
   useEffect(() => {
@@ -27,6 +29,23 @@ export function Keyboard({ value, onChange, placeholder = "Type a name…" }: { 
     return () => window.removeEventListener("keydown", onKey, true);
   }, [value, onChange]);
 
+  const touch = useTouchScreen();
+  if (touch) {
+    return (
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        enterKeyHint="search"
+        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+        className="mb-6 h-20 w-full rounded-2xl border-2 border-input bg-card px-6 text-4xl font-semibold outline-none placeholder:text-muted-foreground focus:border-primary"
+      />
+    );
+  }
   const key = "tv-focus-flat grid h-16 place-items-center rounded-xl bg-secondary text-3xl font-bold";
   return (
     <>
