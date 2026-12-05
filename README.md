@@ -1,5 +1,7 @@
 # KaraTV
 
+**To install the app on a PC or Fire Stick, see [INSTALL.md](INSTALL.md)** — the installers are under [Releases](https://github.com/nazim1903/karatv/releases).
+
 - A TV-style app at 1920×1080, dark theme, large text, readable from the sofa.
 - Everything usable with arrow keys, OK and Back:
   - no hover-only buttons, no tiny icons, no swipe gestures
