@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
-import { BUILTIN_TORRENTS, streamId, useImdb, useSources, useVisibleAddons, type Source, type TitleRef } from "@/lib/addons";
+import { isTorrentio, streamId, useImdb, useSources, useVisibleAddons, type Source, type TitleRef } from "@/lib/addons";
 import { debridClient, hideFromLibrary, SERVICE_NAMES, useDebrid } from "@/lib/debrid";
 import { cn } from "@/lib/utils";
 
@@ -74,11 +74,9 @@ function Sources() {
   const matched = useImdb(q.name && !q.imdb && !q.id ? ref : null, q.other);
   const imdb = q.imdb ? { data: q.imdb, isPending: false, isSuccess: true } : matched;
   const sid = q.id ?? (imdb.data ? streamId(imdb.data, ref) : null);
-  const mine = useSources(addons, sid, q.type);
-  // the built-in torrent search is only a backup: used when your add-ons have nothing for this title
-  const needBackup = !!debrid && !!sid && mine.waiting === 0 && mine.sources.length === 0;
-  const backup = useSources(needBackup ? [BUILTIN_TORRENTS] : [], sid, q.type);
-  const found = needBackup ? backup : mine;
+  // Torrentio is left out (as in Stremio): Real-Debrid refuses nearly all of its torrents now
+  const usable = addons.filter((a) => !isTorrentio(a.url));
+  const found = useSources(usable, sid, q.type);
   const [busy, setBusy] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -138,19 +136,19 @@ function Sources() {
       {message && <div className="mt-8 max-w-5xl rounded-2xl bg-destructive/20 px-8 py-5 text-2xl">{message}</div>}
 
       <div className="mt-10 max-w-6xl space-y-4">
-        {addons.length === 0 && !debrid && (
+        {usable.length === 0 && (
           <div className="space-y-6 text-3xl text-muted-foreground">
-            <p>Add your debrid account (or an add-on) in Settings, then come back.</p>
+            <p>Add a source add-on (for example AIOStreams) in Settings, then come back.</p>
             <Link to="/settings" data-nav data-autofocus className="tv-focus inline-block rounded-2xl bg-primary px-10 py-5 font-bold text-primary-foreground">
               Open Settings
             </Link>
           </div>
         )}
-        {(addons.length > 0 || debrid) && !q.id && imdb.isPending && <p className="text-3xl text-muted-foreground">Finding this title…</p>}
-        {(addons.length > 0 || debrid) && !q.id && imdb.isSuccess && !imdb.data && (
+        {usable.length > 0 && !q.id && imdb.isPending && <p className="text-3xl text-muted-foreground">Finding this title…</p>}
+        {usable.length > 0 && !q.id && imdb.isSuccess && !imdb.data && (
           <p className="text-3xl text-muted-foreground">Couldn't match this title to the add-ons' catalog, so there are no sources for it.</p>
         )}
-        {sid && addons.length > 0 && found.asked === 0 && <p className="text-3xl text-muted-foreground">None of your add-ons gives sources for this kind of title.</p>}
+        {sid && usable.length > 0 && found.asked === 0 && <p className="text-3xl text-muted-foreground">None of your add-ons gives sources for this kind of title.</p>}
         {sid && found.waiting > 0 && (
           <p className="text-2xl text-muted-foreground">
             {list.length ? `Still asking ${found.waiting} ${found.waiting === 1 ? "add-on" : "add-ons"}…` : "Asking your add-ons…"}

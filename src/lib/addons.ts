@@ -27,17 +27,8 @@ export type Addon = {
   adult?: boolean;
 };
 
-/**
- * Built-in torrent finder for normal films and series, a backup when your add-ons have nothing: it
- * lists the torrents and the debrid service plays them. Only the IMDb number is sent to it,
- * never the debrid token.
- */
-export const BUILTIN_TORRENTS: Addon = {
-  url: "https://torrentio.strem.fun",
-  name: "Debrid search",
-  types: ["movie", "series"],
-  stream: { types: ["movie", "series"], idPrefixes: ["tt"] },
-};
+/** Torrentio: no longer used (Real-Debrid refuses nearly all of its torrents since 2026). */
+export const isTorrentio = (url: string) => /torrentio\.strem\.fun/i.test(url);
 
 // add-ons saved before catalogs existed only had `types` (they all gave sources)
 const streamPart = (a: Addon): AddonPart | null => (a.stream === undefined ? { types: a.types } : a.stream);
@@ -346,7 +337,9 @@ export function useSources(addons: Addon[], id: string | null | undefined, type:
   return {
     asked: asked.length,
     waiting,
-    sources: answers.flatMap((q) => q.data?.sources ?? []),
+    // links that play straight away (e.g. AIOStreams' debrid links) before torrents the debrid
+    // service still has to add (Real-Debrid refuses most of those); add-on order within each
+    sources: answers.flatMap((q) => q.data?.sources ?? []).sort((a, b) => Number(!a.url) - Number(!b.url)),
     failed: answers.flatMap((q, i) => (q.error || q.data?.failed.length ? [(asked[i] as Addon).name] : [])),
   };
 }
