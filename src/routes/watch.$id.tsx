@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChannelLogo, Progress } from "@/components/tv";
+import { ChannelLogo, Progress, useTouchScreen } from "@/components/tv";
 import {
   ASPECTS,
   ASPECT_LABELS,
@@ -50,6 +50,7 @@ function toolbarButtons() {
 }
 
 function Player() {
+  const touch = useTouchScreen();
   const { id } = Route.useParams();
   const { fav } = Route.useSearch();
   const navigate = useNavigate();
@@ -413,7 +414,8 @@ function Player() {
               : {})}
           />
         </div>
-        <div className="mt-3 text-lg text-muted-foreground">
+        {/* the remote's keys: not on a phone */}
+        <div className={`mt-3 text-lg text-muted-foreground ${touch ? "hidden" : ""}`}>
           {focusLabel ? <span className="font-semibold text-foreground">{focusLabel}</span>
             : ch ? "▲▼ channel · OK channel list · ◀▶ for the buttons · Back to the category" : "Arrows for the buttons · OK select · Back to exit"}
         </div>
@@ -432,7 +434,7 @@ function ChannelPanel({ channels, current, title, now, onPick }: { channels: Cha
     }
   }, [current]);
   return (
-    <div className="absolute inset-y-0 left-0 flex w-[38rem] flex-col bg-background/92 shadow-2xl">
+    <div className="absolute inset-y-0 left-0 flex w-[38rem] flex-col bg-background/92 shadow-2xl portrait:w-full">
       <div className="px-10 pt-10 pb-4">
         <div className="text-xl text-muted-foreground">Channels</div>
         <div className="truncate text-4xl font-black">{title}</div>

@@ -164,9 +164,9 @@ function Sources() {
             <button key={`${s.addon}-${i}`} type="button" data-nav {...(i === 0 ? { "data-autofocus": "" } : {})}
               disabled={busy !== null && busy !== i}
               onClick={() => void play(s, i)}
-              className={cn("tv-focus-flat flex w-full items-start gap-8 rounded-2xl bg-card p-6 text-left", torrent && !debrid && "opacity-60")}>
-              <div className="w-56 shrink-0 whitespace-pre-line text-2xl font-black leading-tight text-primary">{s.name}</div>
-              <div className="min-w-0 flex-1 whitespace-pre-line break-words text-xl leading-snug text-foreground/85 line-clamp-4">{s.title}</div>
+              className={cn("tv-focus-flat flex w-full items-start gap-8 rounded-2xl bg-card p-6 text-left portrait:flex-wrap portrait:gap-x-4 portrait:gap-y-2 portrait:p-4", torrent && !debrid && "opacity-60")}>
+              <div className="w-56 shrink-0 whitespace-pre-line text-2xl font-black leading-tight text-primary portrait:w-auto portrait:flex-1">{s.name}</div>
+              <div className="min-w-0 flex-1 whitespace-pre-line break-words text-xl leading-snug text-foreground/85 line-clamp-4 portrait:order-last portrait:basis-full">{s.title}</div>
               <div className="shrink-0 text-lg text-muted-foreground">
                 {busy === i ? "Asking…" : torrent ? (debrid ? SERVICE_NAMES[debrid.service] : "Torrent") : "Link"}
               </div>

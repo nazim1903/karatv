@@ -84,8 +84,8 @@ function DebridTitle() {
         <ArrowLeft className="h-7 w-7" /> Back
       </button>
 
-      <div className="relative flex gap-14 p-16 pt-8">
-        <VodPoster name={name} poster={look?.poster ?? null} className="w-80 shrink-0 shadow-2xl" />
+      <div className="relative flex gap-14 p-16 pt-8 portrait:flex-col">
+        <VodPoster name={name} poster={look?.poster ?? null} className="w-80 shrink-0 shadow-2xl portrait:w-44" />
         <div className="min-w-0 max-w-5xl pt-2">
           <h1 className="text-6xl font-black leading-tight">{name}</h1>
           <div className="mt-4 text-2xl text-muted-foreground">

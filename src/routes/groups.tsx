@@ -96,7 +96,7 @@ function Groups() {
         const channels = list.reduce((n, g) => n + Math.max(0, g.count), 0);
         return (
           <section key={country} className="mb-12">
-            <div className="mb-5 flex items-center gap-6">
+            <div className="mb-5 flex flex-wrap items-center gap-6 portrait:gap-3">
               <h2 className="text-4xl font-black">
                 {COUNTRY_NAMES[country] ?? country}
                 <span className="ml-4 text-2xl font-semibold text-muted-foreground">

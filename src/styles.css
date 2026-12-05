@@ -163,3 +163,28 @@
   50% { transform: scale(1.25) translate(-3%, 2%); }
   100% { transform: scale(1.1) translate(0, 0); }
 }
+
+/*
+ * A phone held upright (TVs and PCs are never in portrait). The TV layout is kept; the menu
+ * becomes a bottom tab bar and the category lists a strip of buttons (see Sidebar and
+ * CategoryColumn in components/tv.tsx, and the portrait: classes on each page). Here: one
+ * rem sized for a narrow screen, and the TV's wide margins, big headings and many-column grids
+ * brought down to phone size, in one place.
+ */
+@media (orientation: portrait) {
+  html {
+    font-size: clamp(10px, 2.6vw, 22px);
+  }
+  .p-16 { padding: 1.25rem; }
+  .p-12, .p-10 { padding: 1rem; }
+  .px-16 { padding-inline: 1.25rem; }
+  .mx-16 { margin-inline: 1.25rem; }
+  .scroll-px-16 { scroll-padding-inline: 1.25rem; }
+  .text-6xl { font-size: 2.25rem; }
+  .text-5xl { font-size: 2rem; }
+  .w-\[30rem\] { width: 100%; }
+  .grid-cols-6, .grid-cols-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid-cols-3 { grid-template-columns: minmax(0, 1fr); }
+  .gap-x-8 { column-gap: 0.75rem; }
+  .gap-14 { gap: 1.5rem; }
+}

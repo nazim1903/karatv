@@ -86,10 +86,10 @@ function Settings() {
       <h1 className="mb-10 text-5xl font-black">Settings</h1>
 
       {current && !editing ? (
-        <section className="mb-10 rounded-3xl bg-card p-10">
+        <section className="mb-10 rounded-3xl bg-card p-10 portrait:p-5">
           <div className="text-2xl text-muted-foreground">Your playlist</div>
           <div className="mt-2 truncate text-3xl font-bold">{masked(current)}</div>
-          <div className="mt-6 flex gap-6">
+          <div className="mt-6 flex flex-wrap gap-6 portrait:gap-3">
             <button data-nav data-autofocus onClick={() => setEditing(true)} className={`${button} bg-secondary`}>Change link</button>
             <button data-nav onClick={remove} className={`${button} bg-secondary`}>Remove</button>
           </div>

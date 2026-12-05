@@ -13,7 +13,16 @@ function candidates(withClosed: boolean) {
   });
 }
 
+/** A phone or tablet: touch is the main way in, there is no remote focus to show. */
+export const isTouchScreen = () =>
+  typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches && navigator.maxTouchPoints > 0;
+
 export function focusEl(el: HTMLElement) {
+  // on a phone the page doesn't pick an item for you (it would look selected); it only scrolls to it
+  if (isTouchScreen()) {
+    el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    return;
+  }
   el.focus({ preventScroll: true });
   el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
 }

@@ -66,8 +66,8 @@ function CatalogTitle() {
         <ArrowLeft className="h-7 w-7" /> Back
       </button>
 
-      <div className="relative flex gap-14 p-16 pt-8">
-        <VodPoster name={d.name} poster={d.poster} className="w-80 shrink-0 shadow-2xl" />
+      <div className="relative flex gap-14 p-16 pt-8 portrait:flex-col">
+        <VodPoster name={d.name} poster={d.poster} className="w-80 shrink-0 shadow-2xl portrait:w-44" />
         <div className="min-w-0 max-w-5xl pt-2">
           <h1 className="text-6xl font-black leading-tight">{d.name}</h1>
           <div className="mt-4 text-2xl text-muted-foreground">{facts.join(" · ")}</div>
@@ -76,7 +76,7 @@ function CatalogTitle() {
           {d.cast.length > 0 && <p className="mt-2 line-clamp-1 text-2xl text-muted-foreground">Cast: {d.cast.join(", ")}</p>}
 
           {film && <div className="mt-8 w-[30rem]"><Progress value={film.pos / film.dur} /></div>}
-          <div className="mt-10 flex gap-6">
+          <div className="mt-10 flex flex-wrap gap-6 portrait:mt-6 portrait:gap-3">
             {type === "movie" && film && (
               <Link to="/play/$id" params={{ id: film.key }} search={resumeSearch(film)} data-nav data-autofocus
                 className="tv-focus rounded-2xl bg-primary px-12 py-5 text-3xl font-bold text-primary-foreground">▶ Resume</Link>

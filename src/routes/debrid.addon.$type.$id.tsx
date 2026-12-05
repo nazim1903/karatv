@@ -72,8 +72,8 @@ function AddonTitle() {
         className="tv-focus relative mx-16 mt-10 inline-flex items-center gap-3 rounded-2xl bg-secondary/90 px-8 py-4 text-2xl font-bold">
         <ArrowLeft className="h-7 w-7" /> Back
       </button>
-      <div className="relative flex gap-14 p-16 pt-8">
-        <VodPoster name={d.name} poster={d.poster} className="w-80 shrink-0 shadow-2xl" />
+      <div className="relative flex gap-14 p-16 pt-8 portrait:flex-col">
+        <VodPoster name={d.name} poster={d.poster} className="w-80 shrink-0 shadow-2xl portrait:w-44" />
         <div className="min-w-0 max-w-5xl pt-2">
           <h1 className="text-6xl font-black leading-tight">{d.name}</h1>
           <div className="mt-4 text-2xl text-muted-foreground">{[d.year, d.genres.slice(0, 4).join(", "), addon.name].filter(Boolean).join(" · ")}</div>

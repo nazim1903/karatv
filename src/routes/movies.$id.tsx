@@ -79,8 +79,8 @@ function Film({ id }: { id: string }) {
     <div className="relative min-h-screen">
       <Backdrop src={d.backdrop} />
       <BackButton />
-      <div className="relative flex gap-14 p-16 pt-8">
-        <VodPoster name={title} poster={d.poster} className="w-80 shrink-0 shadow-2xl" />
+      <div className="relative flex gap-14 p-16 pt-8 portrait:flex-col">
+        <VodPoster name={title} poster={d.poster} className="w-80 shrink-0 shadow-2xl portrait:w-44" />
         <div className="max-w-5xl pt-4">
           <h1 className="text-6xl font-black leading-tight">{title}</h1>
           <Facts items={[d.year ? String(d.year) : null, d.genre, d.durationMin ? `${Math.floor(d.durationMin / 60)}h ${d.durationMin % 60}m` : null, d.rating ? `★ ${d.rating.toFixed(1)}` : null]} />
@@ -93,7 +93,7 @@ function Film({ id }: { id: string }) {
               <Progress value={watched.pos / watched.dur} />
             </div>
           )}
-          <div className="mt-10 flex gap-6">
+          <div className="mt-10 flex flex-wrap gap-6 portrait:mt-6 portrait:gap-3">
             <Link to="/play/$id" params={{ id: `f-${id}` }} search={play} data-nav data-autofocus
               className="tv-focus rounded-2xl bg-primary px-12 py-5 text-3xl font-bold text-primary-foreground">
               ▶ {watched ? "Resume" : "Play"}
@@ -147,8 +147,8 @@ function Series({ id }: { id: string }) {
     <div className="relative min-h-screen">
       <Backdrop src={d.backdrop} />
       <BackButton />
-      <div className="relative flex gap-14 p-16 pt-8 pb-8">
-        <VodPoster name={title} poster={d.poster} className="w-72 shrink-0 shadow-2xl" />
+      <div className="relative flex gap-14 p-16 pt-8 pb-8 portrait:flex-col">
+        <VodPoster name={title} poster={d.poster} className="w-72 shrink-0 shadow-2xl portrait:w-44" />
         <div className="max-w-5xl pt-2">
           <h1 className="text-6xl font-black leading-tight">{title}</h1>
           <Facts items={[d.year ? String(d.year) : null, d.genre, `${d.seasons.length} ${d.seasons.length === 1 ? "season" : "seasons"}`, d.rating ? `★ ${d.rating.toFixed(1)}` : null]} />
@@ -197,7 +197,7 @@ function Series({ id }: { id: string }) {
                 <Link to="/sources" data-nav
                   search={{ type: "series", name: title, title: `${title} · S${e.season} E${e.number}`, season: e.season, episode: e.number, series: id,
                     ...(d.year ? { year: d.year } : {}), ...(d.tmdb ? { tmdb: d.tmdb } : {}), ...(d.poster ? { poster: d.poster } : {}) }}
-                  className="tv-focus-flat flex w-44 shrink-0 items-center justify-center rounded-2xl bg-card/80 text-xl font-bold">
+                  className="tv-focus-flat flex w-44 shrink-0 items-center justify-center rounded-2xl bg-card/80 text-xl font-bold portrait:w-24 portrait:text-base">
                   Sources
                 </Link>
               )}

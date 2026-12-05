@@ -104,7 +104,7 @@ function Movies() {
   }, [goIn, ready, cat, inContinue]);
 
   const tabs = (
-    <div className="mb-6 grid grid-cols-2 gap-3">
+    <div className="mb-6 grid grid-cols-2 gap-3 portrait:[&>button]:px-5 portrait:[&>button]:py-2.5">
       {(["films", "series"] as const).map((k) => (
         <button key={k} data-nav {...(k === tab && !backTo ? { "data-autofocus": "" } : {})}
           onClick={() => void navigate({ search: { tab: k }, replace: true })}
@@ -129,7 +129,7 @@ function Movies() {
 
   const list = titles.data ?? [];
   return (
-    <div className="flex h-screen">
+    <div className="flex h-screen portrait:h-full portrait:flex-col">
       <CategoryColumn>
         {tabs}
         {cats.isPending && <p className="px-2 text-2xl text-muted-foreground">Loading…</p>}
@@ -155,8 +155,8 @@ function Movies() {
         ))}
       </CategoryColumn>
 
-      <div data-content className="no-scrollbar flex-1 scroll-py-10 overflow-y-auto p-10">
-        <h1 className="mb-8 text-3xl font-black text-muted-foreground">
+      <div data-content className="no-scrollbar flex-1 scroll-py-10 overflow-y-auto p-10 portrait:min-h-0">
+        <h1 className="mb-8 text-3xl font-black text-muted-foreground portrait:mb-4 portrait:text-2xl">
           {TAB_LABELS[tab]} · <span className="text-foreground">{inContinue ? "Continue watching" : groupLabel(shown.find((c) => c.id === cat)?.name ?? "")}</span>
         </h1>
         {inContinue && (

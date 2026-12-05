@@ -88,7 +88,7 @@ function Channels() {
   }, [channels]);
 
   return (
-    <div className="relative flex h-screen">
+    <div className="relative flex h-screen portrait:h-full portrait:flex-col">
       <CategoryColumn width="w-80">
         <h1 className="mb-6 px-2 text-4xl font-black">Channels</h1>
         {names.map((g) => (
@@ -101,7 +101,7 @@ function Channels() {
           </button>
         ))}
       </CategoryColumn>
-      <div data-content className="no-scrollbar flex-1 scroll-py-8 space-y-4 overflow-y-auto p-8">
+      <div data-content className="no-scrollbar flex-1 scroll-py-8 space-y-4 overflow-y-auto p-8 portrait:min-h-0 portrait:space-y-3 portrait:p-4">
         <h1 className="px-2 text-3xl font-black text-muted-foreground">Channels · <span className="text-foreground">{group}</span></h1>
         {loading && <p className="p-4 text-3xl text-muted-foreground">Loading your channels…</p>}
         {error && <p className="p-4 text-3xl text-destructive">{error}</p>}
@@ -111,8 +111,8 @@ function Channels() {
           return (
             <Link key={c.id} to="/watch/$id" params={{ id: c.id }} search={group === FAV_GROUP ? { fav: true } : {}}
               data-nav data-channel={c.id} {...(c.id === focusChannel ? { "data-autofocus": "" } : {})}
-              className="tv-focus-flat group flex items-center gap-6 rounded-2xl bg-card p-5">
-              <span className="w-16 text-right text-2xl font-bold tabular-nums opacity-70">{c.number}</span>
+              className="tv-focus-flat group flex items-center gap-6 rounded-2xl bg-card p-5 portrait:gap-4 portrait:p-3">
+              <span className="w-16 text-right text-2xl font-bold tabular-nums opacity-70 portrait:hidden">{c.number}</span>
               <ChannelLogo ch={c} />
               <div className="min-w-0 flex-1 space-y-2">
                 <div className="flex items-baseline gap-4">
@@ -139,7 +139,7 @@ function Channels() {
         )}
       </div>
       {note && (
-        <div className="pointer-events-none absolute right-12 bottom-12 rounded-2xl bg-background/90 px-8 py-4 text-2xl font-bold shadow-lg">{note}</div>
+        <div className="pointer-events-none absolute right-12 bottom-12 rounded-2xl portrait:inset-x-4 portrait:right-auto portrait:bottom-4 portrait:text-center bg-background/90 px-8 py-4 text-2xl font-bold shadow-lg">{note}</div>
       )}
     </div>
   );

@@ -100,7 +100,7 @@ export function ScreenControls(p: { aspectLabel: string; onAspect: () => void; f
 
 export function PlayerControls(p: ControlsProps) {
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex items-center gap-4 portrait:flex-wrap portrait:gap-2">
       <Btn label="Back to the channel list" onClick={p.onBack}><ArrowLeft className="h-8 w-8" /></Btn>
       {p.channel && (
         <>

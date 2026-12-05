@@ -45,7 +45,7 @@ function Home() {
     const nn = getNowNext(c, now);
     return (
       <Link key={c.id} to="/watch/$id" params={{ id: c.id }} search={fromFavs ? { fav: true } : {}} data-nav
-        className="tv-focus flex w-[26rem] shrink-0 items-center gap-5 rounded-2xl bg-card p-5">
+        className="tv-focus flex w-[26rem] shrink-0 items-center gap-5 rounded-2xl bg-card p-5 portrait:w-[24rem] portrait:gap-4 portrait:p-4">
         <ChannelLogo ch={c} />
         <div className="min-w-0 flex-1 space-y-2">
           <div className="truncate text-2xl font-bold">{c.name}</div>
@@ -59,7 +59,7 @@ function Home() {
   return (
     <div className="pb-16">
       {featured && (fnn?.now || live) && (
-        <section className="relative mx-16 mt-12 mb-4 flex h-[22rem] items-end overflow-hidden rounded-3xl p-12"
+        <section className="relative mx-16 mt-12 mb-4 flex h-[22rem] items-end overflow-hidden rounded-3xl p-12 portrait:mt-5 portrait:h-auto portrait:p-6"
           style={{ background: `linear-gradient(110deg, oklch(0.25 0.06 ${featured.hue}) 30%, oklch(0.5 0.18 ${featured.hue + 20}))` }}>
           <div className="relative max-w-3xl">
             <div className="mb-3 inline-flex items-center gap-3 rounded-full bg-destructive px-4 py-1 text-lg font-bold">● LIVE on {featured.name}</div>

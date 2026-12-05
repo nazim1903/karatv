@@ -5,6 +5,7 @@ import type { Channel, Title } from "@/lib/data";
 import { fmtTime } from "@/lib/data";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
+import { isTouchScreen } from "@/lib/spatial-nav";
 
 export function ChannelLogo({ ch, size = "md" }: { ch: Channel; size?: "sm" | "md" | "lg" | "xl" }) {
   const s = { sm: "h-14 w-14 text-xl", md: "h-20 w-20 text-2xl", lg: "h-28 w-28 text-4xl", xl: "h-40 w-40 text-6xl" }[size];
@@ -52,20 +53,21 @@ export function Progress({ value }: { value: number }) {
 export function Row({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mb-6">
-      <h2 className="mb-1 px-16 text-3xl font-bold">{title}</h2>
-      <div className="no-scrollbar flex scroll-px-16 gap-8 overflow-x-auto px-16 py-8">{children}</div>
+      <h2 className="mb-1 px-16 text-3xl font-bold portrait:text-2xl">{title}</h2>
+      <div className="no-scrollbar flex scroll-px-16 gap-8 overflow-x-auto px-16 py-8 portrait:gap-4 portrait:py-4">{children}</div>
     </section>
   );
 }
 
+// short: the name in the bottom tab bar of a phone held upright
 const NAV = [
-  { to: "/", label: "Home", icon: "⌂" },
-  { to: "/channels", label: "Channels", icon: "▦" },
-  { to: "/guide", label: "TV Guide", icon: "☰" },
-  { to: "/movies", label: "Films & Series", icon: "▶" },
-  { to: "/search", label: "Search", icon: "⌕" },
-  { to: "/debrid", label: "Debrid", icon: "⇩" },
-  { to: "/settings", label: "Settings", icon: "⚙" },
+  { to: "/", label: "Home", short: "Home", icon: "⌂" },
+  { to: "/channels", label: "Channels", short: "Channels", icon: "▦" },
+  { to: "/guide", label: "TV Guide", short: "Guide", icon: "☰" },
+  { to: "/movies", label: "Films & Series", short: "Films", icon: "▶" },
+  { to: "/search", label: "Search", short: "Search", icon: "⌕" },
+  { to: "/debrid", label: "Debrid", short: "Debrid", icon: "⇩" },
+  { to: "/settings", label: "Settings", short: "Settings", icon: "⚙" },
 ] as const;
 
 /** Whether the remote's focus is inside the box (follows every focus change). */
@@ -77,12 +79,25 @@ export function useTouchScreen(): boolean {
   const [touch, setTouch] = useState(false);
   useEffect(() => {
     const q = window.matchMedia("(pointer: coarse)");
-    const on = () => setTouch(q.matches && navigator.maxTouchPoints > 0);
+    const on = () => setTouch(isTouchScreen());
     on();
     q.addEventListener?.("change", on);
     return () => q.removeEventListener?.("change", on);
   }, []);
   return touch;
+}
+
+/** A screen held upright (a phone): true after the page starts, and follows turning it. */
+export function usePortrait(): boolean {
+  const [upright, setUpright] = useState(false);
+  useEffect(() => {
+    const q = window.matchMedia("(orientation: portrait)");
+    const on = () => setUpright(q.matches);
+    on();
+    q.addEventListener?.("change", on);
+    return () => q.removeEventListener?.("change", on);
+  }, []);
+  return upright;
 }
 
 function useFocusInside(box: React.RefObject<HTMLElement | null>, initial: boolean) {
@@ -103,7 +118,7 @@ function useFocusInside(box: React.RefObject<HTMLElement | null>, initial: boole
  * disappears and the page gets the whole screen. ◀ at the page's left edge (or Back) brings it back.
  * (Hidden, it stays in the page with no width, marked data-closed, so ◀ can still reach it.)
  * On a phone it always stays: there is no remote focus to bring it back, and a menu that comes
- * and goes moves the page under the finger.
+ * and goes moves the page under the finger. Held upright, it is a tab bar along the bottom.
  */
 export function Sidebar() {
   const { pathname } = useLocation();
@@ -115,9 +130,10 @@ export function Sidebar() {
   const open = useFocusInside(nav, false) || touch;
   return (
     <nav data-column ref={nav} {...(!open ? { "data-closed": "" } : {})}
-      className={cn("h-screen shrink-0 overflow-hidden bg-sidebar transition-[width] duration-200", open ? "w-80 border-r border-border" : "w-0")}>
-      <div className="no-scrollbar flex h-full w-80 flex-col gap-3 overflow-y-auto px-6 py-10">
-        <div className="mb-8 px-4">
+      className={cn("relative z-20 h-screen shrink-0 overflow-hidden bg-sidebar transition-[width] duration-200", open ? "w-80 border-r border-border" : "w-0",
+        "portrait:h-auto portrait:w-full portrait:border-r-0 portrait:border-t portrait:border-border")}>
+      <div className="no-scrollbar flex h-full w-80 flex-col gap-3 overflow-y-auto px-6 py-10 portrait:w-full portrait:flex-row portrait:gap-0 portrait:px-1 portrait:py-1">
+        <div className="mb-8 px-4 portrait:hidden">
           <div className="text-3xl font-black tracking-tight">
             Kara<span className="text-primary">TV</span>
           </div>
@@ -134,15 +150,17 @@ export function Sidebar() {
               {...(active ? { "data-current": "" } : {})}
               className={cn(
                 "tv-focus flex items-center gap-5 rounded-2xl px-5 py-4 text-2xl font-semibold",
+                "portrait:min-w-0 portrait:flex-1 portrait:flex-col portrait:gap-0.5 portrait:px-1 portrait:py-1.5 portrait:text-base",
                 active ? "bg-secondary text-primary" : "text-sidebar-foreground",
               )}
             >
-              <span className="w-8 text-center text-3xl">{n.icon}</span>
-              <span className="whitespace-nowrap">{n.label}</span>
+              <span className="w-8 text-center text-3xl portrait:text-2xl">{n.icon}</span>
+              <span className="whitespace-nowrap portrait:hidden">{n.label}</span>
+              <span className="hidden whitespace-nowrap portrait:inline">{n.short}</span>
             </Link>
           );
         })}
-        <div className="mt-auto px-4 text-lg leading-snug text-muted-foreground">
+        <div className="mt-auto px-4 text-lg leading-snug text-muted-foreground portrait:hidden">
           {touch ? "Tap to choose · Back to go back" : "Arrows to move · OK to select · ◀ for this menu"}
         </div>
       </div>
@@ -153,12 +171,26 @@ export function Sidebar() {
 /**
  * A page's category list (channel groups, film categories). It always stays on screen; OK on a
  * category sends the focus into the page, and ◀ at the page's left edge (or Back) returns to it
- * on the current category (data-group + data-current).
+ * on the current category (data-group + data-current). On a phone held upright it is a strip
+ * of buttons across the top that scrolls sideways (its heading is left out: the page has one).
  */
 export function CategoryColumn({ width = "w-96", children }: { width?: string; children: ReactNode }) {
+  const strip = useRef<HTMLDivElement>(null);
+  // upright phone: bring the chosen category into view in the strip
+  useEffect(() => {
+    const box = strip.current;
+    const on = box?.querySelector<HTMLElement>("[data-current]");
+    if (!box || !on || !window.matchMedia("(orientation: portrait)").matches) return;
+    box.scrollLeft = on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2;
+  });
   return (
-    <div data-column className={cn("h-screen shrink-0 overflow-hidden border-r border-border", width)}>
-      <div className="no-scrollbar h-full space-y-3 overflow-y-auto p-8">{children}</div>
+    <div data-column className={cn("h-screen shrink-0 overflow-hidden border-r border-border", width,
+      "portrait:h-auto portrait:w-full portrait:border-r-0 portrait:border-b")}>
+      <div ref={strip} className={cn("no-scrollbar h-full space-y-3 overflow-y-auto p-8",
+        "portrait:flex portrait:h-auto portrait:items-center portrait:gap-2 portrait:space-y-0 portrait:overflow-x-auto portrait:overflow-y-hidden portrait:px-4 portrait:py-3",
+        "portrait:[&>h1]:hidden portrait:[&>*]:mb-0 portrait:[&>*]:w-auto portrait:[&>*]:shrink-0 portrait:[&>*]:whitespace-nowrap portrait:[&>button]:px-5 portrait:[&>button]:py-2.5")}>
+        {children}
+      </div>
     </div>
   );
 }

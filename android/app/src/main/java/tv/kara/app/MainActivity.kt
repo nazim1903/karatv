@@ -63,7 +63,7 @@ class MainActivity : Activity() {
                     // the page may start before the app window has the focus: select the first item then
                     view.postDelayed({
                         view.evaluateJavascript(
-                            "(function(){var a=document.activeElement;if(!a||a===document.body||!a.matches('[data-nav]')){var e=document.querySelector('main [data-autofocus]')||document.querySelector('main [data-nav]')||document.querySelector('[data-nav]');if(e)e.focus();}})()",
+                            "(function(){if(matchMedia('(pointer: coarse)').matches&&navigator.maxTouchPoints>0)return;var a=document.activeElement;if(!a||a===document.body||!a.matches('[data-nav]')){var e=document.querySelector('main [data-autofocus]')||document.querySelector('main [data-nav]')||document.querySelector('[data-nav]');if(e)e.focus();}})()",
                             null,
                         )
                     }, 1200)

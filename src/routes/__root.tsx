@@ -15,7 +15,7 @@ import {
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "@tanstack/react-router";
 import { Sidebar } from "../components/tv";
-import { installSpatialNav, focusFirst, focusEl, BACK_EVENT } from "../lib/spatial-nav";
+import { installSpatialNav, focusFirst, focusEl, BACK_EVENT, isTouchScreen } from "../lib/spatial-nav";
 
 /** The pages in the menu: Back there only moves up to the menu, it never leaves them. */
 const MENU_PAGES = ["/", "/channels", "/guide", "/movies", "/search", "/settings", "/debrid"];
@@ -165,7 +165,13 @@ function RootComponent() {
           return;
         }
         const at = document.activeElement as HTMLElement | null;
-        if (at?.closest("nav")) {
+        // a phone: Back from a menu page goes Home, and on Home asks to leave (as Android apps do)
+        const phone = isTouchScreen();
+        if (phone && path !== "/") {
+          void router.navigate({ to: "/" });
+          return;
+        }
+        if (at?.closest("nav") || phone) {
           // in the main menu: Back twice quickly asks whether to leave the app
           if (!isNativeApp()) return;
           const now = Date.now();
@@ -191,6 +197,16 @@ function RootComponent() {
 
   // each page puts the focus on its first item; but when the app opens on Home, the main menu
   // has it (on Home), not the channels
+  // a phone: a tapped button keeps no remote highlight (text boxes keep the focus for typing)
+  useEffect(() => {
+    const tapped = () => {
+      const a = document.activeElement;
+      if (isTouchScreen() && a instanceof HTMLElement && !a.matches("input, textarea, select")) a.blur();
+    };
+    document.addEventListener("click", tapped);
+    return () => document.removeEventListener("click", tapped);
+  }, []);
+
   const opened = useRef(false);
   useEffect(() => {
     if (savedAccount()) startGuide();
@@ -212,9 +228,9 @@ function RootComponent() {
       {fullscreen ? (
         <Outlet />
       ) : (
-        <div className="flex h-screen w-screen">
+        <div className="flex h-screen w-screen portrait:flex-col-reverse">
           <Sidebar />
-          <main className="h-screen min-w-0 flex-1 scroll-py-24 overflow-y-auto no-scrollbar">
+          <main className="h-screen min-w-0 flex-1 scroll-py-24 overflow-y-auto no-scrollbar portrait:h-auto portrait:min-h-0">
             <Outlet />
           </main>
         </div>

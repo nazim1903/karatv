@@ -48,17 +48,17 @@ function Search() {
   const vodLoading = searching && (films.isPending || series.isPending);
 
   return (
-    <div className="flex h-screen gap-12 p-12">
-      <div className="w-[34rem] shrink-0">
+    <div className="flex h-screen gap-12 p-12 portrait:no-scrollbar portrait:h-full portrait:flex-col portrait:gap-2 portrait:overflow-y-auto">
+      <div className="w-[34rem] shrink-0 portrait:w-full">
         <h1 className="mb-6 text-4xl font-black">Search</h1>
         <Keyboard value={q} onChange={setQ} />
       </div>
-      <div className="no-scrollbar min-w-0 flex-1 overflow-y-auto pt-24">
+      <div className="no-scrollbar min-w-0 flex-1 overflow-y-auto pt-24 portrait:flex-none portrait:overflow-visible portrait:pt-0">
         {!term && <p className="text-3xl text-muted-foreground">Results appear here as you type.</p>}
         {term && chans.length + titles.length + vod.length === 0 && !vodLoading && <p className="text-3xl text-muted-foreground">Nothing found for “{q}”.</p>}
         {live && term.length === 1 && <p className="mb-6 text-2xl text-muted-foreground">Type one more letter to search films and series too.</p>}
         {chans.length > 0 && <h2 className="mb-4 text-3xl font-bold">Channels</h2>}
-        <div className="mb-10 grid grid-cols-2 gap-5">
+        <div className="mb-10 grid grid-cols-2 gap-5 portrait:grid-cols-1 portrait:gap-3">
           {chans.map((c) => (
             <Link key={c.id} to="/watch/$id" params={{ id: c.id }} data-nav className="tv-focus flex items-center gap-5 rounded-2xl bg-card p-4">
               <ChannelLogo ch={c} size="sm" />

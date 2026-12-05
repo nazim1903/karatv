@@ -96,7 +96,7 @@ function DebridHome() {
   const bar = "tv-focus rounded-2xl px-8 py-4 text-2xl font-bold";
   return (
     <div className="pb-16">
-      <div className="flex items-center gap-4 px-16 pt-10">
+      <div className="flex flex-wrap items-center gap-4 px-16 pt-10 portrait:gap-3 portrait:pt-5">
         <h1 className="mr-auto text-4xl font-black">Debrid</h1>
         {manage && (
           <>
@@ -147,7 +147,7 @@ function DebridHome() {
 
 function Hero({ item }: { item: CatItem }) {
   return (
-    <section className="relative mx-16 mt-8 mb-6 flex min-h-[28rem] items-end overflow-hidden rounded-3xl bg-card p-12">
+    <section className="relative mx-16 mt-8 mb-6 flex min-h-[28rem] items-end overflow-hidden rounded-3xl bg-card p-12 portrait:min-h-[20rem]">
       {item.background && <img src={item.background} alt="" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover" />}
       <div className="absolute inset-0 bg-linear-to-r from-background via-background/75 to-transparent" />
       <div className="relative max-w-3xl">
