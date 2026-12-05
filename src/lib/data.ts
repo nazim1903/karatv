@@ -1,3 +1,4 @@
+import { guideFor } from "./guide";
 export const GROUPS = ["News", "Sport", "Kids", "Movies", "Music", "Documentary", "Entertainment"] as const;
 export type Group = (typeof GROUPS)[number];
 
@@ -47,8 +48,8 @@ export function dayStart(now: number) {
 }
 
 export function getSchedule(ch: Channel, now: number): Programme[] {
-  // real channels have no made-up schedule: their guide comes from the provider
-  if (ch.streamId !== undefined) return [];
+  // real channels: the free TV guide (empty when it doesn't have the channel)
+  if (ch.streamId !== undefined) return guideFor(ch);
   const pool = POOLS[ch.group as Group] ?? POOLS.Entertainment;
   const out: Programme[] = [];
   let t = dayStart(now) - 3 * 60 * MIN;

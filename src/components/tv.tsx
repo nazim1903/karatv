@@ -83,8 +83,9 @@ function useFocusInside(box: React.RefObject<HTMLElement | null>, initial: boole
 }
 
 /**
- * The main menu. While it has the remote's focus it is full width; once you pick something it
- * folds into a slim strip of icons to give the page the room. ◀ (or Back) brings it out again.
+ * The main menu. While it has the remote's focus it is shown; once you pick something it
+ * disappears and the page gets the whole screen. ◀ at the page's left edge (or Back) brings it back.
+ * (Hidden, it stays in the page with no width, marked data-closed, so ◀ can still reach it.)
  */
 export function Sidebar() {
   const { pathname } = useLocation();
@@ -94,72 +95,54 @@ export function Sidebar() {
   const nav = useRef<HTMLElement>(null);
   const open = useFocusInside(nav, false);
   return (
-    <nav data-column ref={nav}
-      className={cn("flex h-screen shrink-0 flex-col gap-3 overflow-hidden border-r border-border bg-sidebar py-10 transition-[width] duration-200",
-        open ? "w-80 px-6" : "w-28 px-3")}>
-      <div className={cn("mb-8", open ? "px-4" : "px-1 text-center")}>
-        <div className="text-3xl font-black tracking-tight">
-          {open ? <>Kara<span className="text-primary">TV</span></> : <>K<span className="text-primary">.</span></>}
+    <nav data-column ref={nav} {...(!open ? { "data-closed": "" } : {})}
+      className={cn("h-screen shrink-0 overflow-hidden bg-sidebar transition-[width] duration-200", open ? "w-80 border-r border-border" : "w-0")}>
+      <div className="flex h-full w-80 flex-col gap-3 px-6 py-10">
+        <div className="mb-8 px-4">
+          <div className="text-3xl font-black tracking-tight">
+            Kara<span className="text-primary">TV</span>
+          </div>
+          <div className="mt-1 text-2xl font-semibold text-muted-foreground tabular-nums">{fmtTime(now)}</div>
         </div>
-        <div className={cn("mt-1 font-semibold text-muted-foreground tabular-nums", open ? "text-2xl" : "text-lg")}>{fmtTime(now)}</div>
-      </div>
-      {NAV.filter((n) => n.to !== "/debrid" || hasDebrid).map((n) => {
-        const active = n.to === "/" ? pathname === "/" : pathname.startsWith(n.to);
-        return (
-          <Link
-            key={n.to}
-            to={n.to}
-            data-nav
-            aria-label={n.label}
-            {...(active ? { "data-current": "" } : {})}
-            className={cn(
-              "tv-focus flex items-center rounded-2xl py-4 text-2xl font-semibold",
-              open ? "gap-5 px-5" : "justify-center px-0",
-              active ? "bg-secondary text-primary" : "text-sidebar-foreground",
-            )}
-          >
-            <span className="w-8 text-center text-3xl">{n.icon}</span>
-            {open && <span className="whitespace-nowrap">{n.label}</span>}
-          </Link>
-        );
-      })}
-      {open && (
+        {NAV.filter((n) => n.to !== "/debrid" || hasDebrid).map((n) => {
+          const active = n.to === "/" ? pathname === "/" : pathname.startsWith(n.to);
+          return (
+            <Link
+              key={n.to}
+              to={n.to}
+              data-nav
+              aria-label={n.label}
+              {...(active ? { "data-current": "" } : {})}
+              className={cn(
+                "tv-focus flex items-center gap-5 rounded-2xl px-5 py-4 text-2xl font-semibold",
+                active ? "bg-secondary text-primary" : "text-sidebar-foreground",
+              )}
+            >
+              <span className="w-8 text-center text-3xl">{n.icon}</span>
+              <span className="whitespace-nowrap">{n.label}</span>
+            </Link>
+          );
+        })}
         <div className="mt-auto px-4 text-lg leading-snug text-muted-foreground">
           Arrows to move · OK to select · ◀ for this menu
         </div>
-      )}
+      </div>
     </nav>
   );
 }
 
 /**
- * A page's category list (channel groups, film categories). Open while it has the focus; once you
- * move into the page it folds into a slim strip showing the category, and ◀ (or Back) opens it
- * again on the current category. The current category carries data-group + data-current.
+ * A page's category list (channel groups, film categories). Shown while it has the focus; once
+ * you pick a category (OK) the focus goes into the page and the list disappears. ◀ at the page's
+ * left edge (or Back) brings it back on the current category (data-group + data-current).
  */
-export function CategoryColumn({ label, width = "w-96", children }: { label: string; width?: string; children: ReactNode }) {
+export function CategoryColumn({ width = "w-96", children }: { width?: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const open = useFocusInside(box, true);
-  // the folded strip got the focus: hand it to the current category once the list is out
-  useEffect(() => {
-    if (!open || document.activeElement !== document.body) return;
-    const el = box.current?.querySelector<HTMLElement>("[data-group][data-current]") ?? box.current?.querySelector<HTMLElement>("[data-nav]");
-    if (el) {
-      el.focus({ preventScroll: true });
-      el.scrollIntoView({ block: "center" });
-    }
-  }, [open]);
   return (
-    <div ref={box} data-column
-      className={cn("h-screen shrink-0 border-r border-border transition-[width] duration-200", open ? width : "w-20")}>
-      {open ? (
-        <div className="no-scrollbar h-full space-y-3 overflow-y-auto p-8">{children}</div>
-      ) : (
-        <button type="button" data-nav data-handle aria-label={`Categories: ${label}`}
-          className="tv-focus-flat flex h-full w-full items-start justify-center pt-10 text-2xl font-bold text-primary">
-          <span style={{ writingMode: "vertical-rl" }} className="max-h-[90vh] truncate">{label}</span>
-        </button>
-      )}
+    <div ref={box} data-column {...(!open ? { "data-closed": "" } : {})}
+      className={cn("h-screen shrink-0 overflow-hidden transition-[width] duration-200", open ? `${width} border-r border-border` : "w-0")}>
+      <div className={cn("no-scrollbar h-full space-y-3 overflow-y-auto p-8", width)}>{children}</div>
     </div>
   );
 }

@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { installPolyfills } from "@/lib/polyfills";
 import { exitApp, installNativeResults, isNativeApp } from "@/lib/native";
+import { startGuide } from "@/lib/guide";
+import { savedAccount } from "@/lib/xtream";
 import {
   Outlet,
   Link,
@@ -176,7 +178,7 @@ function RootComponent() {
           }
           return;
         }
-        const group = document.querySelector<HTMLElement>("main [data-group][data-current]") ?? document.querySelector<HTMLElement>("main [data-handle]");
+        const group = document.querySelector<HTMLElement>("main [data-group][data-current]");
         if (group && at && at !== group && at.dataset["group"] === undefined && at.closest("main") && !at.closest("[data-column]")) {
           focusEl(group);
           return;
@@ -190,6 +192,9 @@ function RootComponent() {
   // each page puts the focus on its first item; but when the app opens on Home, the main menu
   // has it (on Home), not the channels
   const opened = useRef(false);
+  useEffect(() => {
+    if (savedAccount()) startGuide();
+  }, []);
   useEffect(() => {
     const first = !opened.current;
     opened.current = true;

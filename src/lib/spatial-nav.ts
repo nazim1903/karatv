@@ -3,10 +3,11 @@ import { useEffect } from "react";
 export type Dir = "up" | "down" | "left" | "right";
 const SEL = "[data-nav]";
 
-function candidates() {
+/** Hidden menus (data-closed) only count when nothing else is that way: ◀ at the page's edge. */
+function candidates(withClosed: boolean) {
   return Array.from(document.querySelectorAll<HTMLElement>(SEL)).filter((el) => {
     const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && !el.hasAttribute("disabled");
+    return r.width > 0 && r.height > 0 && !el.hasAttribute("disabled") && (withClosed || !el.closest("[data-closed]"));
   });
 }
 
@@ -36,37 +37,57 @@ export function moveFocus(dir: Dir) {
   const a = cur.getBoundingClientRect();
   const ax = a.left + a.width / 2;
   const ay = a.top + a.height / 2;
-  let best: HTMLElement | null = null;
-  let bestScore = Infinity;
-  // ▲▼ stay in the list you're in (the menu, a category list, the page): at its end they stop;
-  // only ◀▶ move between them
-  const vertical = dir === "up" || dir === "down";
+  const search = (withClosed: boolean) => {
+    let best: HTMLElement | null = null;
+    let bestScore = Infinity;
+    // ▲▼ stay in the list you're in (the menu, a category list, the page): at its end they stop;
+    // only ◀▶ move between them
+    const vertical = dir === "up" || dir === "down";
+    const curCol = cur.closest("[data-column]");
+    for (const el of candidates(withClosed)) {
+      if (el === cur) continue;
+      if (vertical && el.closest("[data-column]") !== curCol) continue;
+      const b = el.getBoundingClientRect();
+      const bx = b.left + b.width / 2;
+      const by = b.top + b.height / 2;
+      let primary: number;
+      let secondary: number;
+      let overlap: boolean;
+      if (dir === "left" || dir === "right") {
+        if (dir === "right" ? bx <= ax + 1 || b.right <= a.right : bx >= ax - 1 || b.left >= a.left) continue;
+        primary = dir === "right" ? Math.max(0, b.left - a.right) : Math.max(0, a.left - b.right);
+        overlap = b.top < a.bottom && b.bottom > a.top;
+        // ◀▶ stay in their row: at its end they stop (moving into another list is still fine)
+        if (!overlap && el.closest("[data-column]") === curCol) continue;
+        secondary = Math.abs(by - ay);
+      } else {
+        if (dir === "down" ? by <= ay + 1 || b.bottom <= a.bottom : by >= ay - 1 || b.top >= a.top) continue;
+        primary = dir === "down" ? Math.max(0, b.top - a.bottom) : Math.max(0, a.top - b.bottom);
+        overlap = b.left < a.right && b.right > a.left;
+        secondary = Math.abs(bx - ax);
+      }
+      const score = primary + secondary * (overlap ? 0.3 : 2.5);
+      if (score < bestScore) {
+        bestScore = score;
+        best = el;
+      }
+    }
+    return best as HTMLElement | null;
+  };
+  // hidden menus (data-closed): ◀ at the page's left edge opens the one just before; ▶ from a
+  // menu opens the hidden list right after it (main menu → category list) before the page
+  const closedCols = Array.from(document.querySelectorAll<HTMLElement>("[data-column][data-closed]"));
   const curCol = cur.closest("[data-column]");
-  for (const el of candidates()) {
-    if (el === cur) continue;
-    if (vertical && el.closest("[data-column]") !== curCol) continue;
-    const b = el.getBoundingClientRect();
-    const bx = b.left + b.width / 2;
-    const by = b.top + b.height / 2;
-    let primary: number;
-    let secondary: number;
-    let overlap: boolean;
-    if (dir === "left" || dir === "right") {
-      if (dir === "right" ? bx <= ax + 1 || b.right <= a.right : bx >= ax - 1 || b.left >= a.left) continue;
-      primary = dir === "right" ? Math.max(0, b.left - a.right) : Math.max(0, a.left - b.right);
-      overlap = b.top < a.bottom && b.bottom > a.top;
-      secondary = Math.abs(by - ay);
-    } else {
-      if (dir === "down" ? by <= ay + 1 || b.bottom <= a.bottom : by >= ay - 1 || b.top >= a.top) continue;
-      primary = dir === "down" ? Math.max(0, b.top - a.bottom) : Math.max(0, a.top - b.bottom);
-      overlap = b.left < a.right && b.right > a.left;
-      secondary = Math.abs(bx - ax);
-    }
-    const score = primary + secondary * (overlap ? 0.3 : 2.5);
-    if (score < bestScore) {
-      bestScore = score;
-      best = el;
-    }
+  let best: HTMLElement | null = null;
+  if (dir === "right" && curCol) {
+    const next = closedCols.find((c) => curCol.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING && !curCol.contains(c));
+    if (next) best = next.querySelector<HTMLElement>("[data-current]") ?? next.querySelector<HTMLElement>(SEL);
+  }
+  best ??= search(false);
+  if (!best && dir === "left") {
+    const before = closedCols.filter((c) => c.compareDocumentPosition(cur) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const col = before[before.length - 1];
+    if (col) best = col.querySelector<HTMLElement>("[data-current]") ?? col.querySelector<HTMLElement>(SEL);
   }
   if (best) {
     // stepping into a menu or category list lands on its current item, not the nearest one

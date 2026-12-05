@@ -19,8 +19,8 @@ android {
         applicationId = "tv.kara.app"
         minSdk = 22 // Fire OS 5 and later
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 4
+        versionName = "1.3"
     }
 
     signingConfigs {

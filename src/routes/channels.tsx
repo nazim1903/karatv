@@ -4,7 +4,7 @@ import { CategoryColumn, ChannelLogo, Progress } from "@/components/tv";
 import { fmtTime, getNowNext } from "@/lib/data";
 import { useChannels } from "@/lib/channels";
 import { FAV_GROUP, toggleFavourite, useFavourites } from "@/lib/live-prefs";
-import { movedByUser, useFocusWhenLoaded } from "@/lib/spatial-nav";
+import { focusEl, useFocusWhenLoaded } from "@/lib/spatial-nav";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 
@@ -41,6 +41,13 @@ function Channels() {
   // back from a channel: that channel has the focus; otherwise the group
   const focusChannel = cameFrom && list.some((c) => c.id === cameFrom) ? cameFrom : null;
   useFocusWhenLoaded(list.length > 0);
+  // OK on a group: show its channels and go into them (moving up and down the groups loads nothing)
+  const [goIn, setGoIn] = useState(0);
+  useEffect(() => {
+    if (!goIn) return;
+    const first = document.querySelector<HTMLElement>("[data-content] [data-nav]");
+    if (first) focusEl(first);
+  }, [goIn]);
 
   // Back: from a channel to its group, from the groups to the menu (see __root)
 
@@ -63,19 +70,20 @@ function Channels() {
 
   return (
     <div className="relative flex h-screen">
-      <CategoryColumn label={group} width="w-80">
+      <CategoryColumn width="w-80">
         <h1 className="mb-6 px-2 text-4xl font-black">Channels</h1>
         {names.map((g) => (
           <button key={g} data-nav data-group {...(g === group ? { "data-current": "" } : {})}
             {...(g === group && !focusChannel ? { "data-autofocus": "" } : {})}
-            onFocus={() => { if (movedByUser()) setPicked(g); }} onClick={() => setPicked(g)}
+            onClick={() => { setPicked(g); setGoIn((n) => n + 1); }}
             className={cn("tv-focus-flat w-full rounded-2xl px-6 py-4 text-left text-2xl font-semibold",
               g === group ? "bg-secondary text-primary" : "text-foreground")}>
             {g}
           </button>
         ))}
       </CategoryColumn>
-      <div className="no-scrollbar flex-1 scroll-py-8 space-y-4 overflow-y-auto p-8">
+      <div data-content className="no-scrollbar flex-1 scroll-py-8 space-y-4 overflow-y-auto p-8">
+        <h1 className="px-2 text-3xl font-black text-muted-foreground">Channels · <span className="text-foreground">{group}</span></h1>
         {loading && <p className="p-4 text-3xl text-muted-foreground">Loading your channels…</p>}
         {error && <p className="p-4 text-3xl text-destructive">{error}</p>}
         {list.map((c) => {

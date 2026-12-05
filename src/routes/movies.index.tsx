@@ -5,7 +5,7 @@ import { chosenGroupIds, useAccount, useGroupChoice } from "@/lib/channels";
 import { groupLabel } from "@/lib/xtream";
 import { cleanTitle, useCategories, resumeSearch, useContinueWatching, useTitlesIn, type VodKind, type Watched } from "@/lib/vod";
 import { cn } from "@/lib/utils";
-import { movedByUser, useFocusWhenLoaded } from "@/lib/spatial-nav";
+import { focusEl, useFocusWhenLoaded } from "@/lib/spatial-nav";
 
 export const Route = createFileRoute("/movies/")({
   validateSearch: (s: Record<string, unknown>): { tab?: VodKind; cat?: string } => ({
@@ -85,14 +85,23 @@ function Movies() {
   const opened = (key: string) => savePlace({ title: key, shown: limit });
   useFocusWhenLoaded(!!backTo && (inContinue || !!titles.data));
 
-  // moving down the category list opens a category only once you pause on it
-  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pick = (id: string, now = false) => {
-    if (pending.current) clearTimeout(pending.current);
-    const go = () => void navigate({ search: { tab, cat: id }, replace: true });
-    if (now) go();
-    else pending.current = setTimeout(go, 350);
+  // OK on a category opens it and goes into its titles once they are there
+  // (moving up and down the categories loads nothing — that made the Fire Stick slow)
+  const [goIn, setGoIn] = useState(false);
+  const pick = (id: string) => {
+    setGoIn(true);
+    void navigate({ search: { tab, cat: id }, replace: true });
   };
+  const ready = inContinue || (!!titles.data && !titles.isFetching);
+  useEffect(() => {
+    if (!goIn || !ready) return;
+    const t = setTimeout(() => {
+      const first = document.querySelector<HTMLElement>("[data-content] [data-nav]");
+      if (first) focusEl(first);
+      setGoIn(false);
+    }, 50);
+    return () => clearTimeout(t);
+  }, [goIn, ready, cat, inContinue]);
 
   const tabs = (
     <div className="mb-6 grid grid-cols-2 gap-3">
@@ -121,7 +130,7 @@ function Movies() {
   const list = titles.data ?? [];
   return (
     <div className="flex h-screen">
-      <CategoryColumn label={`${TAB_LABELS[tab]} · ${inContinue ? "Continue watching" : groupLabel(shown.find((c) => c.id === cat)?.name ?? "")}`}>
+      <CategoryColumn>
         {tabs}
         {cats.isPending && <p className="px-2 text-2xl text-muted-foreground">Loading…</p>}
         {cats.data && shown.length === 0 && (
@@ -130,7 +139,7 @@ function Movies() {
           </Link>
         )}
         {started.length > 0 && (
-          <button data-nav data-group {...(inContinue ? { "data-current": "" } : {})} onFocus={() => movedByUser() && pick(CONTINUE)} onClick={() => pick(CONTINUE, true)}
+          <button data-nav data-group {...(inContinue ? { "data-current": "" } : {})} onClick={() => pick(CONTINUE)}
             className={cn("tv-focus-flat w-full rounded-2xl px-6 py-4 text-left text-2xl font-semibold",
               inContinue ? "bg-secondary text-primary" : "text-foreground")}>
             Continue watching
@@ -138,7 +147,7 @@ function Movies() {
         )}
         {shown.map((c) => (
           <button key={c.id} data-nav data-group {...(!inContinue && c.id === cat ? { "data-current": "" } : {})}
-            onFocus={() => movedByUser() && pick(c.id)} onClick={() => pick(c.id, true)}
+            onClick={() => pick(c.id)}
             className={cn("tv-focus-flat w-full rounded-2xl px-6 py-4 text-left text-2xl font-semibold",
               !inContinue && c.id === cat ? "bg-secondary text-primary" : "text-foreground")}>
             {groupLabel(c.name)}
@@ -146,7 +155,10 @@ function Movies() {
         ))}
       </CategoryColumn>
 
-      <div className="no-scrollbar flex-1 scroll-py-10 overflow-y-auto p-10">
+      <div data-content className="no-scrollbar flex-1 scroll-py-10 overflow-y-auto p-10">
+        <h1 className="mb-8 text-3xl font-black text-muted-foreground">
+          {TAB_LABELS[tab]} · <span className="text-foreground">{inContinue ? "Continue watching" : groupLabel(shown.find((c) => c.id === cat)?.name ?? "")}</span>
+        </h1>
         {inContinue && (
           <div className="grid grid-cols-6 gap-x-8 gap-y-10">
             {started.map((w) => (

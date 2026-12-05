@@ -213,6 +213,48 @@ class MainActivity : Activity() {
             }.start()
         }
 
+        /**
+         * A TV guide file from one of the free guide sites: downloaded (at most every 12 hours),
+         * unpacked and kept in the app's cache; the page reads it from /__guide/<file>.
+         * → window.__karatvGuide(id, {path} | {error})
+         */
+        @JavascriptInterface fun guide(id: String, url: String) {
+            Thread {
+                val result = JSONObject()
+                val dir = java.io.File(cacheDir, "guide").apply { mkdirs() }
+                val name = Integer.toHexString(url.hashCode()) + ".xml"
+                val file = java.io.File(dir, name)
+                try {
+                    val u = java.net.URL(url)
+                    if (u.protocol != "https" || u.host !in GUIDE_HOSTS) throw IllegalArgumentException("not allowed")
+                    if (!file.exists() || System.currentTimeMillis() - file.lastModified() > 12 * 3600_000L) {
+                        val con = u.openConnection() as java.net.HttpURLConnection
+                        con.connectTimeout = 15_000
+                        con.readTimeout = 60_000
+                        con.instanceFollowRedirects = true
+                        if (con.responseCode != 200) throw IOException("status ${con.responseCode}")
+                        val raw = java.io.BufferedInputStream(con.inputStream)
+                        raw.mark(4)
+                        val gz = raw.read() == 0x1f && raw.read() == 0x8b
+                        raw.reset()
+                        val input = if (gz) java.util.zip.GZIPInputStream(raw) else raw
+                        val part = java.io.File(dir, "$name.part")
+                        input.use { i -> part.outputStream().use { o -> i.copyTo(o) } }
+                        con.disconnect()
+                        file.delete()
+                        if (!part.renameTo(file)) throw IOException("could not keep the guide")
+                    }
+                    result.put("path", "/__guide/$name")
+                } catch (e: Exception) {
+                    // offline or the site is down: the last copy is better than nothing
+                    if (file.exists()) result.put("path", "/__guide/$name") else result.put("error", e.message ?: "guide failed")
+                }
+                web.post {
+                    web.evaluateJavascript("window.__karatvGuide && window.__karatvGuide(${JSONObject.quote(id)}, $result)", null)
+                }
+            }.start()
+        }
+
         /** {key, url, title, start, subs:[{url, lang, label}], next:boolean} */
         @JavascriptInterface fun play(json: String) {
             runOnUiThread {
@@ -226,6 +268,10 @@ class MainActivity : Activity() {
     private inner class SpaHandler : WebViewAssetLoader.PathHandler {
         override fun handle(path: String): WebResourceResponse? {
             val clean = path.substringBefore('?').trimStart('/')
+            if (clean.startsWith("__guide/")) {
+                val f = java.io.File(java.io.File(cacheDir, "guide"), clean.removePrefix("__guide/").substringAfterLast('/'))
+                return if (f.exists()) WebResourceResponse("application/xml", "utf-8", f.inputStream()) else null
+            }
             val file = if (clean.isEmpty() || !clean.substringAfterLast('/').contains('.')) "index.html" else clean
             return try {
                 WebResourceResponse(mime(file), null, assets.open("www/$file"))
@@ -255,6 +301,7 @@ class MainActivity : Activity() {
 
     companion object {
         const val HOST = "appassets.androidplatform.net"
+        private val GUIDE_HOSTS = setOf("epgshare01.online", "iptv-epg.org")
         private const val PLAY = 7
     }
 }

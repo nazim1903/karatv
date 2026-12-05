@@ -134,7 +134,8 @@ function Player() {
 
   const live = ch?.streamId !== undefined && account !== null;
   const src = live ? liveStreamUrl(account, ch.streamId as number) : null;
-  const nn = live ? nowNextOf(epg.data, now) : ch ? getNowNext(ch, now) : null;
+  // the provider's own guide if it has one, else the free TV guide
+  const nn = live && epg.data?.length ? nowNextOf(epg.data, now) : ch ? getNowNext(ch, now) : null;
 
   const show = useCallback(() => {
     setVisible(true);
