@@ -152,9 +152,9 @@ export function AddonsSection() {
         {addons.map((a) => (
           <div key={a.url} className="flex items-center gap-6 rounded-2xl bg-secondary/60 px-6 py-4">
             <div className="min-w-0 flex-1">
-              <div className="truncate text-2xl font-bold">
-                {a.name}
-                {a.adult && <span className="ml-3 rounded-lg bg-destructive px-2 py-0.5 text-lg">18+</span>}
+              <div className="flex items-center gap-3 text-2xl font-bold">
+                <span className="truncate">{a.name}</span>
+                {a.adult && <span className="shrink-0 rounded-lg bg-destructive px-2 py-0.5 text-lg">18+</span>}
               </div>
               <div className="truncate text-xl text-muted-foreground">{[hostOf(a.url), offers(a)].filter(Boolean).join(" · ")}</div>
             </div>

@@ -2,6 +2,8 @@ import { useEffect } from "react";
 
 export type Dir = "up" | "down" | "left" | "right";
 const SEL = "[data-nav]";
+/** How much further than the nearest row ▲▼ may still land (things in one row are rarely level). */
+const ROW_SLACK = 40;
 
 /** Hidden menus (data-closed) only count when nothing else is that way: ◀ at the page's edge. */
 function candidates(withClosed: boolean) {
@@ -44,6 +46,7 @@ export function moveFocus(dir: Dir) {
     // only ◀▶ move between them
     const vertical = dir === "up" || dir === "down";
     const curCol = cur.closest("[data-column]");
+    const found: { el: HTMLElement; primary: number; score: number }[] = [];
     for (const el of candidates(withClosed)) {
       if (el === cur) continue;
       if (vertical && el.closest("[data-column]") !== curCol) continue;
@@ -66,10 +69,16 @@ export function moveFocus(dir: Dir) {
         overlap = b.left < a.right && b.right > a.left;
         secondary = Math.abs(bx - ax);
       }
-      const score = primary + secondary * (overlap ? 0.3 : 2.5);
-      if (score < bestScore) {
-        bestScore = score;
-        best = el;
+      found.push({ el, primary, score: primary + secondary * (overlap ? 0.3 : 2.5) });
+    }
+    // ▲▼ go to the nearest row, even when what's in it isn't straight above or below
+    // (a switch at the right edge used to be skipped for a lined-up button further away)
+    const nearest = Math.min(...found.map((f) => f.primary));
+    for (const f of found) {
+      if (vertical && f.primary > nearest + ROW_SLACK) continue;
+      if (f.score < bestScore) {
+        bestScore = f.score;
+        best = f.el;
       }
     }
     return best as HTMLElement | null;
