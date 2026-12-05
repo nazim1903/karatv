@@ -4,7 +4,7 @@ import { Captions, Pause, Play, RotateCcw, RotateCw, SkipForward, ArrowLeft } fr
 import { SubtitlePanel, SubtitleText, useSubtitles } from "@/components/subtitles";
 import { langName, readSubRef, sameLang, savedSubPrefs, sortedLangs, useSubtitleList, type SubRef } from "@/lib/subtitles";
 import { onNativeDone, playNative, useNativeApp } from "@/lib/native";
-import { ASPECTS, ASPECT_LABELS, saveAspect, savedAspect, saveVolume, savedVolume, videoBoxStyle, type Aspect } from "@/components/live-video";
+import { ASPECTS, ASPECT_LABELS, saveAspect, savedAspect, saveVolume, savedVolume, soundBlocked, videoBoxStyle, type Aspect } from "@/components/live-video";
 import { Btn, ScreenControls, VolumeControls } from "@/components/player-controls";
 import { useAccount } from "@/lib/channels";
 import { enterFullscreen, exitFullscreen, toggleFullscreen } from "@/lib/fullscreen";
@@ -234,7 +234,11 @@ function VodPlayer() {
     };
     el.addEventListener("loadedmetadata", onMeta, { once: true });
     el.src = src;
-    el.play().catch(() => {
+    el.play().catch((e: unknown) => {
+      if (!soundBlocked(e)) {
+        void el.play().catch(() => undefined);
+        return;
+      }
       el.muted = true;
       setMuted(true);
       flash("Sound is off · press M or the speaker button");

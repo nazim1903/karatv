@@ -62,6 +62,11 @@ function explain(details: string, code: number | undefined): string {
 }
 
 const VOLUME_KEY = "sofatv-volume";
+
+/** play() was refused because sound needs a key press first (never in the Fire Stick app, which allows it). */
+export function soundBlocked(e: unknown): boolean {
+  return !isNativeApp() && e instanceof DOMException && e.name === "NotAllowedError";
+}
 export function savedVolume(): { volume: number; muted: boolean } {
   // on the Fire Stick the remote's volume buttons work the TV: the app stays at full volume
   if (isNativeApp()) return { volume: 1, muted: false };
@@ -170,9 +175,14 @@ export function LiveVideo({
       }
       el.volume = sound.current.volume;
       el.muted = sound.current.muted;
-      el.play().catch(() => {
+      el.play().catch((e: unknown) => {
         // browsers may block sound until a key is pressed: start muted rather than not at all
+        // (only for that refusal: a start cut short by a reload is not a reason to mute)
         if (cancelled) return;
+        if (!soundBlocked(e)) {
+          void el.play().catch(() => undefined);
+          return;
+        }
         el.muted = true;
         forcedMute.current?.();
         void el.play().catch(() => undefined);
