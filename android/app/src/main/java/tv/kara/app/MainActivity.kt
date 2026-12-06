@@ -46,7 +46,10 @@ class MainActivity : Activity() {
             settings.mediaPlaybackRequiresUserGesture = false
             // the IPTV provider is often plain http while the app page is https
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-            settings.userAgentString = settings.userAgentString + " KaraTV/1.0"
+            // "AmazonFireTV": the screens use it to tell a Fire Stick (remote with CH buttons) from
+            // others; the WebView may hide the device model
+            settings.userAgentString = settings.userAgentString + " KaraTV/1.0" +
+                (if (android.os.Build.MANUFACTURER.equals("Amazon", ignoreCase = true)) " AmazonFireTV" else "")
             isFocusable = true
             isFocusableInTouchMode = true
             addJavascriptInterface(Bridge(), "KaraTVNative")

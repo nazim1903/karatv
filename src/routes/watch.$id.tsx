@@ -20,6 +20,7 @@ import { liveStreamUrl } from "@/lib/xtream";
 import { useNow } from "@/lib/use-now";
 import { addRecent, FAV_GROUP, toggleFavourite, useFavourites } from "@/lib/live-prefs";
 import { focusEl, useBack } from "@/lib/spatial-nav";
+import { isFireTv } from "@/lib/native";
 import type { Channel } from "@/lib/data";
 
 const LAST = "sofatv-last-channel";
@@ -51,6 +52,9 @@ function toolbarButtons() {
 
 function Player() {
   const touch = useTouchScreen();
+  // ▲▼ change channel unless the remote has CH buttons (Fire Stick); known after the page starts
+  const [arrowsZap, setArrowsZap] = useState(true);
+  useEffect(() => setArrowsZap(!isFireTv()), []);
   const { id } = Route.useParams();
   const { fav } = Route.useSearch();
   const navigate = useNavigate();
@@ -206,8 +210,9 @@ function Player() {
   const latest = useRef({ ch, channels, visible, videoKind: video.kind, panel, inFavs, all, lastCh });
   latest.current = { ch, channels, visible, videoKind: video.kind, panel, inFavs, all, lastCh };
 
-  // Keys: ▲▼ or CH+/CH− (or Page Up/Down) channel — remotes like the Mi Box have no CH buttons ·
-  // OK the channel list (or the button in focus) · ◀▶ move along the toolbar ·
+  // Keys: CH+/CH− (or Page Up/Down) channel; ▲▼ too where the remote has no CH buttons (Mi Box —
+  // not the Fire Stick: Fatih uses its channel button and ▲▼ for the toolbar) ·
+  // OK the channel list (or the button in focus) · ◀▶ (and ▲▼ on a Fire Stick) move along the toolbar ·
   // ▲▼ move through the channel list when it's open · digits type a
   // channel number · M mute · + / − volume · A or ☰ picture size · F full screen · Back leaves.
   useEffect(() => {
@@ -230,8 +235,8 @@ function Player() {
           }, 1500);
           return typed;
         });
-      } else if (k === "ChannelUp" || k === "PageUp" || (!panel && k === "ArrowUp")) zap(1);
-      else if (k === "ChannelDown" || k === "PageDown" || (!panel && k === "ArrowDown")) zap(-1);
+      } else if (k === "ChannelUp" || k === "PageUp" || (!isFireTv() && !panel && k === "ArrowUp")) zap(1);
+      else if (k === "ChannelDown" || k === "PageDown" || (!isFireTv() && !panel && k === "ArrowDown")) zap(-1);
       else if (panel && (k === "ArrowUp" || k === "ArrowDown")) {
         const items = Array.from(document.querySelectorAll<HTMLElement>("[data-panel]"));
         const at = items.indexOf(focused as HTMLElement);
@@ -250,11 +255,11 @@ function Player() {
       else if (k === "m" || k === "M" || k === "AudioVolumeMute") toggleMute();
       else if (k === "+" || k === "=" || k === "AudioVolumeUp") setVolume(Math.min(1, Math.round((latestVolume.current + 0.1) * 10) / 10));
       else if (k === "-" || k === "_" || k === "AudioVolumeDown") setVolume(Math.max(0, Math.round((latestVolume.current - 0.1) * 10) / 10));
-      else if (k === "ArrowLeft" || k === "ArrowRight") {
-        // ◀▶ move around the toolbar (a hidden toolbar just comes back first)
+      else if (k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown") {
+        // the arrows move around the toolbar (a hidden toolbar just comes back first)
         const buttons = toolbarButtons();
         const at = buttons.indexOf(focused as HTMLElement);
-        const step = k === "ArrowRight" ? 1 : -1;
+        const step = k === "ArrowRight" || k === "ArrowDown" ? 1 : -1;
         const next = at < 0 || !latest.current.visible ? buttons[at < 0 ? 0 : at] : buttons[Math.min(buttons.length - 1, Math.max(0, at + step))];
         next?.focus();
       } else if (k === "Enter") {
@@ -359,7 +364,7 @@ function Player() {
           ) : (
             <div className="max-w-4xl rounded-3xl bg-background/80 px-12 py-8 text-center text-4xl font-semibold">
               {video.message}
-              <div className="mt-4 text-2xl text-muted-foreground">OK to try again · ▲▼ another channel · Back to leave</div>
+              <div className="mt-4 text-2xl text-muted-foreground">OK to try again · {arrowsZap ? "▲▼" : "CH+ CH−"} another channel · Back to leave</div>
             </div>
           )}
         </div>
@@ -417,7 +422,7 @@ function Player() {
         {/* the remote's keys: not on a phone */}
         <div className={`mt-3 text-lg text-muted-foreground ${touch ? "hidden" : ""}`}>
           {focusLabel ? <span className="font-semibold text-foreground">{focusLabel}</span>
-            : ch ? "▲▼ channel · OK channel list · ◀▶ for the buttons · Back to the category" : "Arrows for the buttons · OK select · Back to exit"}
+            : ch ? (arrowsZap ? "▲▼ channel · OK channel list · ◀▶ for the buttons · Back to the category" : "CH+ CH− channel · OK channel list · arrows for the buttons · Back to the category") : "Arrows for the buttons · OK select · Back to exit"}
         </div>
       </div>
     </div>

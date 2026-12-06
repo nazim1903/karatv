@@ -20,6 +20,12 @@ export const isTvApp = () => {
   return !!b && !b.desktop?.();
 };
 
+/**
+ * An Amazon Fire TV device (model names start with "AFT"; the KaraTV app adds "AmazonFireTV"): its remote has CH+/CH− buttons, so
+ * ▲▼ stay for moving around. Remotes without them (like the Mi Box) change channel with ▲▼.
+ */
+export const isFireTv = () => typeof navigator !== "undefined" && /\bAFT[A-Z0-9]+|AmazonFireTV/.test(navigator.userAgent);
+
 /** True inside the app (decided after the page starts, so the first render matches). */
 export function useNativeApp(): boolean {
   const [v, setV] = useState(false);
