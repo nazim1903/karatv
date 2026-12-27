@@ -1,0 +1,34 @@
+name: Something doesn't work
+description: Report a problem
+title: "Problem: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public: never paste your playlist link, username or password**, and check that they are not in your pictures.
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      placeholder: Fire TV Stick 4K, Mi Box, Windows 11 PC…
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: KaraTV version
+      description: At the top right of Settings
+      placeholder: "1.9"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you do, and what happened?
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else? A photo of the screen helps

@@ -1,24 +1,61 @@
 # KaraTV
 
-**To install the app on a PC or Fire Stick, see [INSTALL.md](INSTALL.md)** — the installers are under [Releases](https://github.com/nazim1903/karatv/releases).
+A free IPTV player made for the sofa: large text, clear colours, and everything works with the remote.
+For **Fire Stick, Android TV boxes, Android phones and Windows**.
 
-KaraTV is an IPTV player for the TV: Fire Stick, Android TV boxes, Android phones and Windows.
+![KaraTV home screen](docs/screenshots/home.png)
 
-- Live TV with channel groups, favourites and a TV guide
-- Films and series, with subtitles, "continue watching" and a next-episode countdown
-- Made for the remote: large text, and everything works with the arrow keys, OK and Back
-- Add your playlist by scanning a code on the TV with your phone
-- New versions with the Update button in Settings
+> **KaraTV is only a player. It has no channels, films or playlists of its own.** You need your own
+> playlist link from a TV provider you are allowed to use. Please don't ask for playlists here.
 
-You need your own playlist link (M3U / Xtream) from your TV provider. KaraTV has no channels of its own.
+## Download
+
+| Device | Download |
+|---|---|
+| Fire Stick, Android TV, Android phone | [**KaraTV.apk**](https://github.com/nazim1903/karatv/releases/latest/download/KaraTV.apk) (short link for the TV: `tinyurl.com/karatv-tv`) |
+| Windows PC | **KaraTV-Setup** on the [releases page](https://github.com/nazim1903/karatv/releases/latest) |
+
+Step by step: [INSTALL.md](INSTALL.md). New versions come with the **Update** button in Settings.
+
+## What it does
+
+- **Live TV** with channel groups, favourites and recently watched channels
+- **Films and series** with subtitles, and "continue watching"
+- **Next episode** starts by itself after a countdown, and finished episodes are ticked
+- **TV guide** (Turkish channels only for now)
+- **No typing with the remote:** scan a code on the TV and paste your playlist link on your phone
+- **Your login stays on your device.** There is no KaraTV account
+
+| Channels | TV guide |
+|---|---|
+| ![Channel list](docs/screenshots/channels.png) | ![TV guide](docs/screenshots/guide.png) |
+| **Films** | **Series** |
+| ![Films](docs/screenshots/films.png) | ![A series page with ticked episodes](docs/screenshots/series.png) |
+| **Scan to add your playlist** | **…and paste it on your phone** |
+| ![Settings with the QR code](docs/screenshots/settings.png) | <img src="docs/screenshots/phone.png" alt="The page on the phone" width="260"> |
+
+The channels, films and pictures in these screenshots are invented.
+
+## Good to know
+
+- The playlist link must contain `username=` and `password=` (an "Xtream" link, the most common kind).
+  Plain `.m3u` files don't work yet.
+- **No channels showing?** At first only the Turkish groups are on. Pick yours in **Settings → Choose groups**.
+- Subtitles start in Romanian. Change the language in **Settings → Subtitles**.
+- Windows shows a warning when you install, because the app isn't signed with a paid certificate.
+
+## Tell us what you think
+
+KaraTV is young, and opinions help a lot: [**give feedback or report a problem**](https://github.com/nazim1903/karatv/issues/new/choose).
+What device do you use, and what annoyed you first? Never post your playlist link: that page is public.
 
 ## Development
 
 Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
+git clone https://github.com/nazim1903/karatv.git
+cd karatv
 npm i
 npm run dev
 ```
@@ -28,7 +65,7 @@ npm run dev
 The `android/` folder is the Fire Stick / Android TV app. It holds the same KaraTV screens,
 and films and episodes play in the device's own video player. That player handles MKV, HEVC
 and 4K, the subtitles and audio languages inside the file, and the online subtitles.
-Your login, tokens and history stay on the device.
+Your login and history stay on the device.
 
 Build (Windows, PowerShell, from the project folder):
 

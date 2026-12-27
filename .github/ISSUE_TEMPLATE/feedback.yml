@@ -1,0 +1,24 @@
+name: Feedback or idea
+description: Tell us what you like, what annoys you, or what is missing
+title: "Feedback: "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for trying KaraTV. **This page is public: never paste your playlist link, username or password.**
+  - type: input
+    id: device
+    attributes:
+      label: What do you use KaraTV on?
+      placeholder: Fire TV Stick 4K, Mi Box, Windows 11 PC…
+    validations:
+      required: true
+  - type: textarea
+    id: annoyed
+    attributes:
+      label: What annoyed you first?
+  - type: textarea
+    id: idea
+    attributes:
+      label: What do you like, or what is missing?
