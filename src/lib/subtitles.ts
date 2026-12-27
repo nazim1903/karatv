@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { findImdb } from "./addons";
+import { findImdb } from "./imdb";
 
 /**
  * Subtitles from OpenSubtitles, through Stremio's free subtitle service (no account needed).

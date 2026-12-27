@@ -241,7 +241,7 @@ function Player() {
         const items = Array.from(document.querySelectorAll<HTMLElement>("[data-panel]"));
         const at = items.indexOf(focused as HTMLElement);
         const next = items[at < 0 ? 0 : Math.min(items.length - 1, Math.max(0, at + (k === "ArrowDown" ? 1 : -1)))];
-        if (next) focusEl(next);
+        if (next) focusEl(next, e.repeat);
       } else if (panel && k === "ArrowLeft") setPanel(false);
       else if (panel && k === "ArrowRight") {
         /* stays in the list */

@@ -25,6 +25,8 @@ import java.io.IOException
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var loader: WebViewAssetLoader
+    private lateinit var updater: Updater
+    private lateinit var phoneLink: PhoneLink
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,6 +75,12 @@ class MainActivity : Activity() {
                 }
             }
         }
+        updater = Updater(this) { msg ->
+            web.post { web.evaluateJavascript("window.__karatvUpdate && window.__karatvUpdate($msg)", null) }
+        }
+        phoneLink = PhoneLink(resources.openRawResource(R.raw.phone_link).bufferedReader().use { it.readText() }) { link ->
+            web.post { web.evaluateJavascript("window.__karatvLink && window.__karatvLink(${JSONObject.quote(link)})", null) }
+        }
         setContentView(web)
         web.requestFocus()
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
@@ -99,6 +107,12 @@ class MainActivity : Activity() {
                 "var t=document.activeElement||document.body;t.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));}})()",
             null,
         )
+    }
+
+    override fun onDestroy() {
+        updater.close()
+        phoneLink.close()
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -172,7 +186,15 @@ class MainActivity : Activity() {
 
     inner class Bridge {
         @JavascriptInterface fun isApp(): Boolean = true
-        @JavascriptInterface fun version(): String = "1.0"
+        @JavascriptInterface fun version(): String =
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "0"
+
+        /** Bring the newest KaraTV from GitHub and install it → window.__karatvUpdate({state, …}) */
+        @JavascriptInterface fun update() = updater.start()
+
+        /** The page for the phone, open while its QR code is on screen → window.__karatvLink(link) */
+        @JavascriptInterface fun phoneLink(): String = phoneLink.open()
+        @JavascriptInterface fun phoneLinkClose() = phoneLink.close()
 
         /** Close the app (asked first on the page: double Back in the main menu). */
         @JavascriptInterface fun exit() {

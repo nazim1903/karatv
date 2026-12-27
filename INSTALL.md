@@ -24,7 +24,7 @@ typed in once on each device and stay only on that device.
 on/off. In a film: Space pause, ◀ ▶ −10 s / +30 s, ▲ ▼ ±60 s, mouse wheel = volume, c subtitles,
 a audio track, n next episode, Esc leaves (the place is remembered).
 
-**Updating:** download the newer setup and run it over the old one. Settings, playlist, favourites
+**Updating:** from version 1.9: **Settings → Update** in KaraTV. Older versions: download the newer setup and run it over the old one. Settings, playlist, favourites
 and history are kept. (Uninstalling from Windows Settings → Apps also keeps them.)
 
 ## Fire Stick / Fire TV
@@ -42,7 +42,9 @@ and history are kept. (Uninstalling from Windows Settings → Apps also keeps th
 5. First time only: enter the playlist link, Real-Debrid token and add-ons in **Settings**, as on
    the PC.
 
-**Updating:** install the newer APK the same way (`adb install -r`); everything set up is kept.
+**Updating:** from version 1.9: **Settings → Update** in KaraTV (the first time, allow KaraTV to
+install apps, then open it again). Older versions: install the newer APK the same way
+(`adb install -r`). Everything set up is kept.
 Don't uninstall first — that erases the playlist, token, favourites and add-ons.
 
 ## For the developer

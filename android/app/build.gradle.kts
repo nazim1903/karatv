@@ -19,8 +19,8 @@ android {
         applicationId = "tv.kara.app"
         minSdk = 22 // Fire OS 5 and later
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.7"
+        versionCode = 10
+        versionName = "1.9"
     }
 
     signingConfigs {
@@ -37,9 +37,14 @@ android {
         debug {
             applicationIdSuffix = ".test"
             resValue("string", "app_name", "KaraTV test")
+            // trying the updater without a real release: -PupdateUrl=http://… (test copy only)
+            resValue("string", "update_url", (project.findProperty("updateUrl") as String?) ?: "https://github.com/nazim1903/karatv/releases/latest/download/KaraTV.apk")
+            (project.findProperty("testCode") as String?)?.let { defaultConfig.versionCode = it.toInt() }
+            (project.findProperty("testName") as String?)?.let { defaultConfig.versionName = it }
         }
         release {
             resValue("string", "app_name", "KaraTV")
+            resValue("string", "update_url", "https://github.com/nazim1903/karatv/releases/latest/download/KaraTV.apk")
             isMinifyEnabled = false
             if (keyProps.isNotEmpty()) signingConfig = signingConfigs.getByName("release")
         }

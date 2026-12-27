@@ -33,6 +33,7 @@ dist-ssr
 
 # Fire Stick / Android build
 dist-android
+dist-web
 android/.gradle
 android/build
 android/app/build

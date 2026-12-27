@@ -145,6 +145,29 @@ ipcMain.on("karatv:version", (e) => {
   e.returnValue = app.getVersion();
 });
 
+// --- the Update button in Settings: the newest setup from the GitHub releases page -----------
+let updating = false;
+ipcMain.on("karatv:update", async (e) => {
+  if (!fromApp(e) || updating) return;
+  updating = true;
+  const tell = (m) => call("__karatvUpdate", m);
+  try {
+    const { autoUpdater } = require("electron-updater");
+    autoUpdater.autoDownload = false;
+    autoUpdater.removeAllListeners("download-progress");
+    autoUpdater.on("download-progress", (p) => tell({ state: "downloading", pct: Math.floor(p.percent) }));
+    const found = await autoUpdater.checkForUpdates();
+    if (!found?.isUpdateAvailable) throw new Error("no newer version");
+    await autoUpdater.downloadUpdate();
+    await tell({ state: "installing" });
+    // closes KaraTV, installs without questions and opens it again
+    setTimeout(() => autoUpdater.quitAndInstall(true, true), 800);
+  } catch (err) {
+    updating = false;
+    tell({ state: "error", message: String(err?.message ?? err) });
+  }
+});
+
 // --- films and episodes: mpv ---------------------------------------------------------------
 /** ISO codes as they appear in files (subtitle settings use 3-letter codes). */
 const LANG_ALIASES = {
@@ -230,9 +253,47 @@ function connect(p, pipe, tries) {
   });
 }
 
+// --- the next-episode countdown (series): the last 30 s, counting down 10 s -------------------
+const CARD_AT = 30;
+const COUNTDOWN = 10;
+
+/** While the countdown shows, Enter plays the next episode now and Esc / Backspace keep watching. */
+function cardKeys(p, on) {
+  if (p.cardKeys === on) return;
+  p.cardKeys = on;
+  p.send(["keybind", "ENTER", on ? "script-message karatv-next" : "cycle pause"]);
+  p.send(["keybind", "ESC", on ? "script-message karatv-stay" : "quit"]);
+  p.send(["keybind", "BS", on ? "script-message karatv-stay" : "quit"]);
+}
+
+function nextCard(p) {
+  if (!p.send) return;
+  const left = p.dur > 0 ? p.dur - p.pos : Infinity;
+  const on = !!p.req.next && !p.stay && p.dur > 300 && left <= CARD_AT;
+  cardKeys(p, on);
+  if (!on) {
+    if (p.cardShown) p.send(["show-text", "", 1]);
+    p.cardShown = false;
+    return;
+  }
+  p.cardShown = true;
+  const count = Math.max(0, Math.ceil(left - (CARD_AT - COUNTDOWN)));
+  if (count === p.lastCount) return;
+  p.lastCount = count;
+  const name = typeof p.req.nextTitle === "string" && p.req.nextTitle ? p.req.nextTitle : "the next episode";
+  p.send(["show-text", `Next episode: ${name}\n▶ Playing in ${count}   ·   Enter: play now   ·   Esc: keep watching`, 2000]);
+  if (count === 0) {
+    p.action = "next";
+    p.send(["quit"]);
+  }
+}
+
 function onMpv(p, m) {
   if (m.event === "property-change") {
-    if (m.name === "time-pos" && typeof m.data === "number") p.pos = m.data;
+    if (m.name === "time-pos" && typeof m.data === "number") {
+      p.pos = m.data;
+      nextCard(p);
+    }
     else if (m.name === "duration" && typeof m.data === "number") p.dur = m.data;
     else if (m.name === "volume" && typeof m.data === "number") settings.volume = Math.round(m.data);
   } else if (m.event === "file-loaded") {
@@ -245,8 +306,12 @@ function onMpv(p, m) {
       p.action = "next";
       p.send(["quit"]);
     }
+  } else if (m.event === "client-message" && m.args?.[0] === "karatv-stay") {
+    // keep watching the credits: no countdown, and at the end back to the series
+    p.stay = true;
+    nextCard(p);
   } else if (m.event === "end-file" && m.reason === "eof") {
-    p.action = p.req.next ? "next" : "ended";
+    p.action = p.req.next && !p.stay ? "next" : "ended";
   }
 }
 
@@ -371,15 +436,6 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   protocol.handle(SCHEME, serve);
   createWindow();
-  // new versions from the release page, when one is set up (see README)
-  if (app.isPackaged) {
-    try {
-      const { autoUpdater } = require("electron-updater");
-      autoUpdater.checkForUpdatesAndNotify().catch(() => {});
-    } catch {
-      /* no updater */
-    }
-  }
 });
 
 app.on("window-all-closed", () => app.quit());

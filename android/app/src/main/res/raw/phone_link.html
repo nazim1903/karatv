@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KaraTV</title>
+<style>
+  body{margin:0;min-height:100vh;background:#0d1220;color:#f4f6fb;font:18px/1.45 system-ui,sans-serif}
+  main{max-width:30rem;margin:0 auto;padding:2.5rem 1.25rem}
+  .logo{font-size:1.8rem;font-weight:900}.logo b{color:#ffb636}
+  h1{font-size:1.5rem;margin:1.5rem 0 .25rem}
+  p{color:#aab2c5;margin:.25rem 0 1.25rem}
+  textarea{box-sizing:border-box;width:100%;height:8rem;padding:1rem;border:1px solid #38415a;border-radius:1rem;background:#161d30;color:inherit;font:inherit;word-break:break-all}
+  button{width:100%;margin-top:1rem;padding:1rem;border:0;border-radius:1rem;background:#ffb636;color:#141414;font:inherit;font-weight:700}
+  button:disabled{opacity:.6}
+  #msg{min-height:1.5rem;margin-top:1rem;color:#f4f6fb;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+  <div class="logo">Kara<b>TV</b></div>
+  <h1>Add your playlist</h1>
+  <p>Paste the link from your TV provider. It goes straight to your TV.</p>
+  <form>
+    <textarea aria-label="Playlist link" placeholder="http://…" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></textarea>
+    <button>Send to TV</button>
+  </form>
+  <div id="msg" role="status"></div>
+</main>
+<script>
+  var box = document.querySelector("textarea"), btn = document.querySelector("button"), msg = document.getElementById("msg");
+  document.querySelector("form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    // a whole message may be pasted: pick the playlist link out of it
+    var links = box.value.match(/https?:\/\/\S+/gi) || [];
+    var link = links.filter(function (l) { return /[?&]username=[^&]/.test(l) && /[?&]password=[^&]/.test(l); })[0];
+    if (!link) { msg.textContent = "That isn't a full playlist link. It should contain username= and password=."; return; }
+    btn.disabled = true;
+    msg.textContent = "Sending…";
+    fetch(location.href, { method: "POST", body: link }).then(function (r) {
+      if (!r.ok) throw 0;
+      msg.textContent = "Sent. Look at your TV.";
+    }).catch(function () {
+      msg.textContent = "Couldn't reach the TV. Keep the code on the TV, use the same Wi-Fi and scan it again.";
+    }).then(function () { btn.disabled = false; });
+  });
+</script>
+</body>
+</html>

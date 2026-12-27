@@ -2,7 +2,9 @@ package tv.kara.app
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
@@ -15,9 +17,12 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -40,6 +45,8 @@ import org.json.JSONObject
  * a web page can't, and shows the subtitles and audio languages inside the file as well as the
  * online subtitles. Keys: ◀ ▶ back 10 s / forward 30 s · OK pause/play · ▲ ▼ the control bar
  * (subtitles and audio are in it) · ⏪ ⏩ ⏯ on the remote · Back leaves the film.
+ * In a series: ⏭ (remote or control bar) plays the next episode, and in the last 30 seconds a
+ * card offers it with a 10-second countdown (OK: play it now · Back: keep watching).
  */
 @OptIn(UnstableApi::class)
 class PlayerActivity : Activity() {
@@ -50,6 +57,18 @@ class PlayerActivity : Activity() {
     private lateinit var req: JSONObject
     private val handler = Handler(Looper.getMainLooper())
     private var finished = false
+
+    // the next episode (series): the countdown card
+    private var hasNext = false
+    private var dismissed = false
+    private lateinit var card: LinearLayout
+    private lateinit var cardCount: TextView
+    private val ticker = object : Runnable {
+        override fun run() {
+            tick()
+            handler.postDelayed(this, 500)
+        }
+    }
 
     private val saver = object : Runnable {
         override fun run() {
@@ -65,6 +84,7 @@ class PlayerActivity : Activity() {
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         req = JSONObject(intent.getStringExtra(REQUEST) ?: "{}")
+        hasNext = req.optBoolean("next")
 
         // subtitles: the language chosen in Settings (inside the file or online), else off
         val prefLang = req.optString("lang").takeIf { it.isNotEmpty() && it != "null" }
@@ -89,11 +109,22 @@ class PlayerActivity : Activity() {
             .setSeekForwardIncrementMs(30_000)
             .build()
 
+        // the control bar's ⏭ button: "next" here means the next episode (a new page in KaraTV)
+        val shown = object : ForwardingPlayer(player) {
+            override fun isCommandAvailable(command: Int): Boolean =
+                (hasNext && (command == Player.COMMAND_SEEK_TO_NEXT || command == Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)) || super.isCommandAvailable(command)
+            override fun getAvailableCommands(): Player.Commands =
+                if (hasNext) super.getAvailableCommands().buildUpon().add(Player.COMMAND_SEEK_TO_NEXT).add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM).build()
+                else super.getAvailableCommands()
+            override fun hasNextMediaItem(): Boolean = hasNext || super.hasNextMediaItem()
+            override fun seekToNext() { if (hasNext) leave("next") else super.seekToNext() }
+            override fun seekToNextMediaItem() { if (hasNext) leave("next") else super.seekToNextMediaItem() }
+        }
         view = PlayerView(this).apply {
-            player = this@PlayerActivity.player
+            player = shown
             useController = true
             setShowSubtitleButton(true)
-            setShowNextButton(false)
+            setShowNextButton(hasNext)
             setShowPreviousButton(false)
             setShowFastForwardButton(true)
             setShowRewindButton(true)
@@ -123,12 +154,19 @@ class PlayerActivity : Activity() {
             setPadding(40, 20, 40, 20)
             visibility = View.GONE
         }
-        view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> title.visibility = v })
+        card = nextCard()
+        view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
+            title.visibility = v
+            // above the control bar while it shows
+            (card.layoutParams as FrameLayout.LayoutParams).bottomMargin = dp(if (v == View.VISIBLE) 150 else 40)
+            card.requestLayout()
+        })
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(view, FrameLayout.LayoutParams(-1, -1))
             addView(title, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
             addView(note, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, 48, 64, 0) })
+            addView(card, FrameLayout.LayoutParams(dp(400), -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(40), dp(40)) })
         })
 
         player.addListener(object : Player.Listener {
@@ -142,7 +180,7 @@ class PlayerActivity : Activity() {
             }
 
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED) leave(if (req.optBoolean("next")) "next" else "ended")
+                if (state == Player.STATE_ENDED) leave(if (hasNext && !dismissed) "next" else "ended")
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -158,7 +196,81 @@ class PlayerActivity : Activity() {
         player.playWhenReady = true
         player.prepare()
         handler.postDelayed(saver, 10_000)
+        if (hasNext) handler.post(ticker)
     }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    /** "Next episode · S1 E5 · Pilot · Playing in 10", with the episode's picture when there is one. */
+    private fun nextCard(): LinearLayout {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { setColor(0xEE0D1220.toInt()); cornerRadius = dp(18).toFloat() }
+            clipToOutline = true
+            visibility = View.GONE
+        }
+        val still = req.optString("nextStill").takeIf { it.startsWith("http") }
+        if (still != null) {
+            val img = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = View.GONE }
+            box.addView(img, LinearLayout.LayoutParams(-1, dp(200)))
+            Thread {
+                try {
+                    val con = java.net.URL(still).openConnection().apply { connectTimeout = 10_000; readTimeout = 15_000 }
+                    val bmp = con.getInputStream().use { BitmapFactory.decodeStream(it) }
+                    if (bmp != null) runOnUiThread { img.setImageBitmap(bmp); img.visibility = View.VISIBLE }
+                } catch (_: Exception) {
+                    /* no picture */
+                }
+            }.start()
+        }
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(18), dp(24), dp(20)) }
+        body.addView(TextView(this).apply {
+            text = "NEXT EPISODE"
+            setTextColor(0xFFAAB4C8.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.08f
+        })
+        body.addView(TextView(this).apply {
+            text = req.optString("nextTitle")
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 2
+            setPadding(0, dp(4), 0, dp(12))
+        })
+        cardCount = TextView(this).apply {
+            setTextColor(0xFF0D1220.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(12).toFloat() }
+        }
+        body.addView(cardCount, LinearLayout.LayoutParams(-1, -2))
+        body.addView(TextView(this).apply {
+            text = "OK play now · Back keep watching"
+            setTextColor(0xFFAAB4C8.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setPadding(0, dp(10), 0, 0)
+        })
+        box.addView(body)
+        return box
+    }
+
+    /** The last 30 s of an episode: show the card and count down 10 s, then the next episode. */
+    private fun tick() {
+        val dur = player.duration
+        val left = if (dur > 0) dur - player.currentPosition else Long.MAX_VALUE
+        val on = hasNext && !dismissed && dur > 5 * 60_000 && left <= CARD_AT * 1000L
+        card.visibility = if (on) View.VISIBLE else View.GONE
+        if (!on) return
+        val count = kotlin.math.ceil((left - (CARD_AT - COUNTDOWN) * 1000L) / 1000.0).toInt().coerceAtLeast(0)
+        cardCount.text = if (player.isPlaying) "▶  Playing in $count" else "▶  Play now"
+        if (count == 0 && player.isPlaying) leave("next")
+    }
+
+    private val cardShown get() = ::card.isInitialized && card.visibility == View.VISIBLE
 
     private fun mediaItem(): MediaItem {
         val subs = req.optJSONArray("subs")
@@ -180,13 +292,24 @@ class PlayerActivity : Activity() {
         val down = event.action == KeyEvent.ACTION_DOWN
         when (event.keyCode) {
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
-                if (down && event.repeatCount == 0) leave("back")
+                if (down && event.repeatCount == 0) {
+                    // the next-episode card: Back hides it and stays in the film
+                    if (cardShown) {
+                        dismissed = true
+                        card.visibility = View.GONE
+                    } else leave("back")
+                }
                 return true
             }
             KeyEvent.KEYCODE_MEDIA_NEXT -> {
-                if (down && req.optBoolean("next")) leave("next")
+                if (down && hasNext) leave("next")
                 return true
             }
+        }
+        // the card: OK plays the next episode now (unless you're on the control bar)
+        if (cardShown && !view.isControllerFullyVisible && (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER)) {
+            if (down && event.repeatCount == 0) leave("next")
+            return true
         }
         if (!view.isControllerFullyVisible) {
             when (event.keyCode) {
@@ -258,5 +381,7 @@ class PlayerActivity : Activity() {
     companion object {
         const val REQUEST = "request"
         const val RESULT = "result"
+        const val CARD_AT = 30
+        const val COUNTDOWN = 10
     }
 }

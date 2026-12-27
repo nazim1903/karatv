@@ -10,5 +10,6 @@ contextBridge.exposeInMainWorld("KaraTVNative", {
   play: (json) => ipcRenderer.send("karatv:play", String(json)),
   request: (id, json) => ipcRenderer.send("karatv:request", String(id), String(json)),
   guide: (id, url) => ipcRenderer.send("karatv:guide", String(id), String(url)),
+  update: () => ipcRenderer.send("karatv:update"),
   exit: () => ipcRenderer.send("karatv:exit"),
 });

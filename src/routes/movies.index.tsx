@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { CategoryColumn, Progress, VodPoster } from "@/components/tv";
 import { chosenGroupIds, useAccount, useGroupChoice } from "@/lib/channels";
 import { groupLabel } from "@/lib/xtream";
-import { cleanTitle, useCategories, resumeSearch, useContinueWatching, useTitlesIn, type VodKind, type Watched } from "@/lib/vod";
+import { cleanTitle, useCategories, useTitlesIn, type VodKind } from "@/lib/vod";
+import { resumeSearch, useContinueWatching, type Watched } from "@/lib/history";
 import { cn } from "@/lib/utils";
 import { focusEl, useFocusWhenLoaded } from "@/lib/spatial-nav";
 
@@ -167,8 +168,14 @@ function Movies() {
                 data-nav className="tv-focus rounded-2xl">
                 <VodPoster name={w.title} poster={w.poster} />
                 <div className="mt-3 line-clamp-2 min-h-[2.5em] text-2xl font-semibold leading-tight">{w.title}</div>
-                <div className="mt-1 mb-2 text-lg text-muted-foreground">{Math.max(1, Math.round((w.dur - w.pos) / 60))} min left</div>
-                <Progress value={w.pos / w.dur} />
+                {w.upNext || !w.dur ? (
+                  <div className="mt-1 mb-2 text-lg font-semibold text-primary">Next episode</div>
+                ) : (
+                  <>
+                    <div className="mt-1 mb-2 text-lg text-muted-foreground">{Math.max(1, Math.round((w.dur - w.pos) / 60))} min left</div>
+                    <Progress value={w.pos / w.dur} />
+                  </>
+                )}
               </Link>
             ))}
           </div>
@@ -199,16 +206,7 @@ function Movies() {
   );
 }
 
-/** Films: every film you started. Series: the last episode you watched of each series. */
+/** Films you started; for each series, the episode to carry on with (useContinueWatching keeps one per series). */
 function continueOf(all: Watched[], tab: VodKind): Watched[] {
-  // provider films "f-", add-on films "dm-", debrid downloads "dl-"; provider episodes "e-", add-on episodes "de-"
-  if (tab === "films") return all.filter((w) => /^(f|dm|dl)-/.test(w.key));
-  const seen = new Set<string>();
-  return all.filter((w) => {
-    if (!/^(e|de)-/.test(w.key)) return false;
-    const series = w.seriesId ?? w.key;
-    if (seen.has(series)) return false;
-    seen.add(series);
-    return true;
-  });
+  return all.filter((w) => w.key.startsWith(tab === "films" ? "f-" : "e-"));
 }

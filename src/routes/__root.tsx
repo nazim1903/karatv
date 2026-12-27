@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { installPolyfills } from "@/lib/polyfills";
 import { exitApp, installNativeResults, isNativeApp } from "@/lib/native";
 import { startGuide } from "@/lib/guide";
+import { installUpdates } from "@/lib/update";
+import { installSync } from "@/lib/history";
 import { savedAccount } from "@/lib/xtream";
 import {
   Outlet,
@@ -18,7 +20,7 @@ import { Sidebar } from "../components/tv";
 import { installSpatialNav, focusFirst, focusEl, BACK_EVENT, isTouchScreen } from "../lib/spatial-nav";
 
 /** The pages in the menu: Back there only moves up to the menu, it never leaves them. */
-const MENU_PAGES = ["/", "/channels", "/guide", "/movies", "/search", "/settings", "/debrid"];
+const MENU_PAGES = ["/", "/channels", "/guide", "/movies", "/search", "/settings"];
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -210,6 +212,9 @@ function RootComponent() {
   const opened = useRef(false);
   useEffect(() => {
     if (savedAccount()) startGuide();
+    // the watch history shared with the other devices (when a home server is set)
+    installSync();
+    installUpdates();
   }, []);
   useEffect(() => {
     const first = !opened.current;

@@ -1,0 +1,22 @@
+# KaraTV on the home server: http://192.168.4.24:3010 (home network only): the iPhone copy, and the
+# watch history shared by every KaraTV (kept in ./data/history.json).
+# Files: server.mjs + www/ (the screens, from `npm run build:web`) next to this file.
+# Start / update: docker compose up -d   (after `node web/deploy.mjs` from the PC)
+services:
+  karatv-web:
+    image: node:22-slim
+    container_name: karatv-web
+    restart: unless-stopped
+    user: "1000:1000"
+    working_dir: /app
+    command: ["node", "server.mjs"]
+    environment:
+      PORT: "3010"
+      WWW: /app/www
+      DATA: /app/data
+    volumes:
+      - ./server.mjs:/app/server.mjs:ro
+      - ./www:/app/www:ro
+      - ./data:/app/data
+    ports:
+      - "192.168.4.24:3010:3010"

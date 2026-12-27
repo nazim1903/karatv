@@ -1,8 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { Captions, History, ListVideo } from "lucide-react";
+import { Fact, SettingsCard, StatusPill, settingsButton, settingsInput } from "@/components/settings-card";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { AddonsSection, DebridSection } from "@/components/stream-settings";
+import { useEffect, useRef, useState } from "react";
+import { PhoneLinkCode } from "@/components/phone-link";
 import { SubtitleSettings } from "@/components/subtitles";
+import { normaliseSyncAddress, saveSyncAddress, savedSyncAddress, syncNow, useHistory, useSyncStatus } from "@/lib/history";
+import { checkForUpdate, startUpdate, useUpdate } from "@/lib/update";
 import { accountInfo, parsePlaylistLink, savePlaylistLink, savedPlaylistLink, type AccountInfo } from "@/lib/xtream";
 
 export const Route = createFileRoute("/settings")({
@@ -51,8 +55,8 @@ function Settings() {
     }
   }, []);
 
-  const save = async () => {
-    const account = parsePlaylistLink(playlist);
+  const save = async (link = playlist) => {
+    const account = parsePlaylistLink(link);
     if (!account) {
       setCheck({ state: "error", message: "That doesn't look like a playlist link. It should contain username= and password=." });
       return;
@@ -60,8 +64,8 @@ function Settings() {
     setCheck({ state: "checking" });
     try {
       const info = await accountInfo(account);
-      savePlaylistLink(playlist.trim());
-      setCurrent(playlist.trim());
+      savePlaylistLink(link.trim());
+      setCurrent(link.trim());
       setPlaylist("");
       setEditing(false);
       setCheck({ state: "ok", info });
@@ -79,56 +83,165 @@ function Settings() {
     setCheck({ state: "idle" });
   };
 
-  const input = "tv-focus-flat mt-3 h-20 w-full rounded-2xl border-2 border-input bg-card px-6 text-3xl focus:bg-card focus:text-foreground";
-  const button = "tv-focus rounded-2xl px-12 py-5 text-3xl font-bold";
-  return (
-    <div className="max-w-5xl p-16">
-      <h1 className="mb-10 text-5xl font-black">Settings</h1>
+  const status =
+    check.state === "ok" ? <StatusPill tone="ok">{check.info.status}</StatusPill>
+    : check.state === "checking" ? <StatusPill tone="busy">Checking…</StatusPill>
+    : check.state === "error" ? <StatusPill tone="bad">Not connected</StatusPill>
+    : <StatusPill tone="off">No playlist</StatusPill>;
 
-      {current && !editing ? (
-        <section className="mb-10 rounded-3xl bg-card p-10 portrait:p-5">
-          <div className="text-2xl text-muted-foreground">Your playlist</div>
-          <div className="mt-2 truncate text-3xl font-bold">{masked(current)}</div>
-          <div className="mt-6 flex flex-wrap gap-6 portrait:gap-3">
-            <button data-nav data-autofocus onClick={() => setEditing(true)} className={`${button} bg-secondary`}>Change link</button>
-            <button data-nav onClick={remove} className={`${button} bg-secondary`}>Remove</button>
+  return (
+    <div className="mx-auto w-full max-w-[96rem] px-14 pb-8 pt-10 portrait:p-5">
+      <header className="mb-6 flex items-baseline gap-5 portrait:mb-5 portrait:block">
+        <h1 className="text-4xl font-black tracking-tight">Settings</h1>
+        <p className="text-lg text-muted-foreground portrait:mt-1">Your playlist, what you watched, and subtitles.</p>
+        <UpdateButton />
+      </header>
+
+      <div className="grid grid-cols-2 items-start gap-6 portrait:grid-cols-1 portrait:gap-4">
+        <SettingsCard icon={<ListVideo />} title="Playlist" hint="Live TV, films and series from your provider" status={status}>
+          {current && !editing ? (
+            <>
+              <div>
+                <Fact label="Provider">{masked(current)}</Fact>
+                {check.state === "ok" && check.info.expires && <Fact label="Subscription">until {fmtDate(check.info.expires)}</Fact>}
+                {check.state === "ok" && (
+                  <Fact label="Streams">
+                    {check.info.maxConnections === 1 ? "1 at a time" : `${check.info.maxConnections} at a time`}
+                    {check.info.activeConnections > 0 ? ` · ${check.info.activeConnections} playing now` : ""}
+                  </Fact>
+                )}
+              </div>
+              {check.state === "error" && <p className="mt-3 text-lg text-red-300">{check.message}</p>}
+              <div className="mt-6 flex flex-wrap gap-3">
+                <Link to="/groups" data-nav data-autofocus className={`${settingsButton} bg-primary text-primary-foreground`}>
+                  Choose groups
+                </Link>
+                <button data-nav onClick={() => setEditing(true)} className={`${settingsButton} bg-secondary`}>Change link</button>
+                <button data-nav onClick={remove} className={`${settingsButton} bg-secondary`}>Remove</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex items-start gap-7">
+                <div className="min-w-0 flex-1">
+                  <label className="block text-lg font-semibold">
+                    Playlist link (M3U / Xtream)
+                    <input data-nav data-autofocus className={`${settingsInput} mt-2`} value={playlist} onChange={(e) => setPlaylist(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") void save(); }}
+                      placeholder="http://provider/get.php?username=…&password=…" inputMode="url" autoComplete="off" spellCheck={false} />
+                  </label>
+                  {check.state === "error" && <p className="mt-3 text-lg text-red-300">{check.message}</p>}
+                  <div className="mt-5 flex flex-wrap gap-3">
+                    <button data-nav onClick={() => void save()} className={`${settingsButton} bg-primary text-primary-foreground`}>Check and save</button>
+                    {current && <button data-nav onClick={() => { setEditing(false); setPlaylist(""); }} className={`${settingsButton} bg-secondary`}>Cancel</button>}
+                  </div>
+                </div>
+                <PhoneLinkCode onLink={(link) => void save(link)} />
+              </div>
+            </>
+          )}
+        </SettingsCard>
+
+        <SyncSettings />
+
+        <SubtitleSettings />
+      </div>
+    </div>
+  );
+}
+
+/** The app's version and the button that brings the newest one from GitHub (not in the web copy). */
+function UpdateButton() {
+  const u = useUpdate();
+  if (!u.version) return null;
+  const working = u.state === "checking" || u.state === "downloading" || u.state === "installing";
+  const text =
+    u.state === "checking" ? "Checking…"
+    : u.state === "current" ? `Version ${u.version} · up to date`
+    : u.state === "check-failed" ? "Couldn't reach GitHub"
+    : u.state === "downloading" ? `Downloading ${u.pct}%`
+    : u.state === "installing" ? "Installing: say yes if asked"
+    : u.state === "permission" ? "Allow KaraTV, then open it again and press Update"
+    : u.state === "cancelled" ? "Update cancelled"
+    : u.state === "error" ? "The update didn't work, try again"
+    : `Version ${u.version}`;
+  return (
+    <div className="ml-auto flex items-center gap-6 portrait:ml-0 portrait:mt-3">
+      <span className={`text-lg ${u.state === "error" || u.state === "check-failed" ? "text-red-300" : "text-muted-foreground"}`}>{text}</span>
+      <button data-nav aria-disabled={working} onClick={() => (u.latest ? startUpdate() : void checkForUpdate())}
+        className={`${settingsButton} ${u.latest ? "bg-primary text-primary-foreground" : "bg-secondary"} ${working ? "opacity-60" : ""}`}>
+        {u.latest ? `Update to ${u.latest}` : "Check for updates"}
+      </button>
+    </div>
+  );
+}
+
+/** The home server that keeps the watch history for every device (web/server.mjs). */
+function SyncSettings() {
+  const [saved, setSaved] = useState("");
+  const [address, setAddress] = useState("");
+  const [editing, setEditing] = useState(false);
+  const status = useSyncStatus();
+  const count = useHistory().length;
+  // the remote's focus follows: into the box when it opens, back to the button when it closes
+  const field = useRef<HTMLInputElement>(null);
+  const change = useRef<HTMLButtonElement>(null);
+  const opened = useRef(false);
+  useEffect(() => {
+    setSaved(savedSyncAddress());
+  }, []);
+  useEffect(() => {
+    if (editing) opened.current = true;
+    if (!opened.current) return;
+    const id = requestAnimationFrame(() => (editing ? field.current : change.current)?.focus());
+    return () => cancelAnimationFrame(id);
+  }, [editing]);
+  const save = () => {
+    const a = normaliseSyncAddress(address);
+    saveSyncAddress(a);
+    setSaved(a);
+    setEditing(false);
+  };
+  const shown = saved.replace(/^https?:\/\//, "");
+  const pill =
+    !saved ? <StatusPill tone="off">This device only</StatusPill>
+    : status.state === "ok" ? <StatusPill tone="ok">Shared</StatusPill>
+    : status.state === "error" ? <StatusPill tone="bad">Can't reach the server</StatusPill>
+    : <StatusPill tone="busy">Sharing…</StatusPill>;
+  return (
+    <SettingsCard icon={<History />} tone="emerald" title="Watch history" hint="Every TV and phone knows where you stopped" status={pill}>
+      {editing ? (
+        <>
+          <label className="block text-lg font-semibold">
+            Home server
+            <input ref={field} data-nav className={`${settingsInput} mt-2`} value={address} onChange={(e) => setAddress(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") save(); }}
+              placeholder="192.168.4.24:3010" inputMode="url" autoComplete="off" spellCheck={false} />
+          </label>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <button data-nav onClick={save} className={`${settingsButton} bg-primary text-primary-foreground`}>Save</button>
+            <button data-nav onClick={() => setEditing(false)} className={`${settingsButton} bg-secondary`}>Cancel</button>
           </div>
-          <Link to="/groups" data-nav className={`${button} mt-6 inline-block bg-primary text-primary-foreground`}>
-            Choose groups (TV, films, series)
-          </Link>
-        </section>
+        </>
       ) : (
         <>
-          <label className="mb-10 block text-3xl font-semibold">
-            Playlist link (M3U / Xtream)
-            <input data-nav data-autofocus className={input} value={playlist} onChange={(e) => setPlaylist(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") void save(); }}
-              placeholder="http://provider/get.php?username=…&password=…" inputMode="url" autoComplete="off" spellCheck={false} />
-          </label>
-          <div className="mb-10 flex items-center gap-8">
-            <button data-nav onClick={() => void save()} className={`${button} bg-primary text-primary-foreground`}>Check and save</button>
-            {current && <button data-nav onClick={() => { setEditing(false); setPlaylist(""); }} className={`${button} bg-secondary`}>Cancel</button>}
+          <div>
+            <Fact label="Home server">{shown || "None"}</Fact>
+            <Fact label="Titles">{count}</Fact>
+            {status.state === "ok" && saved && (
+              <Fact label="Last shared">{new Date(status.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</Fact>
+            )}
+          </div>
+          {status.state === "error" && saved && <p className="mt-3 text-lg text-red-300">{status.message}</p>}
+          <div className="mt-6 flex flex-wrap gap-3">
+            <button ref={change} data-nav onClick={() => { setAddress(shown); setEditing(true); }} className={`${settingsButton} bg-secondary`}>
+              {saved ? "Change server" : "Add home server"}
+            </button>
+            {saved && <button data-nav onClick={() => void syncNow()} className={`${settingsButton} bg-secondary`}>Share now</button>}
+            {saved && <button data-nav onClick={() => { saveSyncAddress(""); setSaved(""); }} className={`${settingsButton} bg-secondary`}>Stop sharing</button>}
           </div>
         </>
       )}
-
-      {check.state === "checking" && <p className="text-3xl text-muted-foreground">Checking with your provider…</p>}
-      {check.state === "error" && <p className="text-3xl font-semibold text-destructive">{check.message}</p>}
-      {check.state === "ok" && (
-        <div className="space-y-3 text-3xl">
-          <p className="font-semibold text-primary">✓ Connected · {check.info.status}</p>
-          {check.info.expires && <p className="text-muted-foreground">Subscription runs until {fmtDate(check.info.expires)}</p>}
-          <p className="text-muted-foreground">
-            {check.info.maxConnections === 1 ? "1 stream at a time" : `${check.info.maxConnections} streams at a time`}
-            {check.info.activeConnections > 0 ? ` · ${check.info.activeConnections} playing now` : ""}
-          </p>
-          <p className="text-muted-foreground">Pick which TV, film and series groups to show under “Choose groups”.</p>
-        </div>
-      )}
-
-      <DebridSection />
-      <AddonsSection />
-      <SubtitleSettings />
-    </div>
+    </SettingsCard>
   );
 }

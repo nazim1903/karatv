@@ -15,16 +15,10 @@ import { Route as GroupsRouteImport } from './routes/groups'
 import { Route as GuideRouteImport } from './routes/guide'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as SourcesRouteImport } from './routes/sources'
-import { Route as DebridIndexRouteImport } from './routes/debrid.index'
-import { Route as DebridIdRouteImport } from './routes/debrid.$id'
-import { Route as DebridSearchRouteImport } from './routes/debrid.search'
 import { Route as MoviesIndexRouteImport } from './routes/movies.index'
 import { Route as MoviesIdRouteImport } from './routes/movies.$id'
 import { Route as PlayIdRouteImport } from './routes/play.$id'
 import { Route as WatchIdRouteImport } from './routes/watch.$id'
-import { Route as DebridAddonTypeIdRouteImport } from './routes/debrid.addon.$type.$id'
-import { Route as DebridTitleTypeImdbRouteImport } from './routes/debrid.title.$type.$imdb'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -56,26 +50,6 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SourcesRoute = SourcesRouteImport.update({
-  id: '/sources',
-  path: '/sources',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DebridIndexRoute = DebridIndexRouteImport.update({
-  id: '/debrid/',
-  path: '/debrid/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DebridIdRoute = DebridIdRouteImport.update({
-  id: '/debrid/$id',
-  path: '/debrid/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DebridSearchRoute = DebridSearchRouteImport.update({
-  id: '/debrid/search',
-  path: '/debrid/search',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const MoviesIndexRoute = MoviesIndexRouteImport.update({
   id: '/movies/',
   path: '/movies/',
@@ -96,16 +70,6 @@ const WatchIdRoute = WatchIdRouteImport.update({
   path: '/watch/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DebridAddonTypeIdRoute = DebridAddonTypeIdRouteImport.update({
-  id: '/debrid/addon/$type/$id',
-  path: '/debrid/addon/$type/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DebridTitleTypeImdbRoute = DebridTitleTypeImdbRouteImport.update({
-  id: '/debrid/title/$type/$imdb',
-  path: '/debrid/title/$type/$imdb',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -114,16 +78,10 @@ export interface FileRoutesByFullPath {
   '/guide': typeof GuideRoute
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
-  '/sources': typeof SourcesRoute
-  '/debrid/$id': typeof DebridIdRoute
-  '/debrid/search': typeof DebridSearchRoute
   '/movies/$id': typeof MoviesIdRoute
   '/play/$id': typeof PlayIdRoute
   '/watch/$id': typeof WatchIdRoute
-  '/debrid/': typeof DebridIndexRoute
   '/movies/': typeof MoviesIndexRoute
-  '/debrid/addon/$type/$id': typeof DebridAddonTypeIdRoute
-  '/debrid/title/$type/$imdb': typeof DebridTitleTypeImdbRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -132,16 +90,10 @@ export interface FileRoutesByTo {
   '/guide': typeof GuideRoute
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
-  '/sources': typeof SourcesRoute
-  '/debrid/$id': typeof DebridIdRoute
-  '/debrid/search': typeof DebridSearchRoute
   '/movies/$id': typeof MoviesIdRoute
   '/play/$id': typeof PlayIdRoute
   '/watch/$id': typeof WatchIdRoute
-  '/debrid': typeof DebridIndexRoute
   '/movies': typeof MoviesIndexRoute
-  '/debrid/addon/$type/$id': typeof DebridAddonTypeIdRoute
-  '/debrid/title/$type/$imdb': typeof DebridTitleTypeImdbRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -151,16 +103,10 @@ export interface FileRoutesById {
   '/guide': typeof GuideRoute
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
-  '/sources': typeof SourcesRoute
-  '/debrid/$id': typeof DebridIdRoute
-  '/debrid/search': typeof DebridSearchRoute
   '/movies/$id': typeof MoviesIdRoute
   '/play/$id': typeof PlayIdRoute
   '/watch/$id': typeof WatchIdRoute
-  '/debrid/': typeof DebridIndexRoute
   '/movies/': typeof MoviesIndexRoute
-  '/debrid/addon/$type/$id': typeof DebridAddonTypeIdRoute
-  '/debrid/title/$type/$imdb': typeof DebridTitleTypeImdbRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -171,16 +117,10 @@ export interface FileRouteTypes {
     | '/guide'
     | '/search'
     | '/settings'
-    | '/sources'
-    | '/debrid/$id'
-    | '/debrid/search'
     | '/movies/$id'
     | '/play/$id'
     | '/watch/$id'
-    | '/debrid/'
     | '/movies/'
-    | '/debrid/addon/$type/$id'
-    | '/debrid/title/$type/$imdb'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -189,16 +129,10 @@ export interface FileRouteTypes {
     | '/guide'
     | '/search'
     | '/settings'
-    | '/sources'
-    | '/debrid/$id'
-    | '/debrid/search'
     | '/movies/$id'
     | '/play/$id'
     | '/watch/$id'
-    | '/debrid'
     | '/movies'
-    | '/debrid/addon/$type/$id'
-    | '/debrid/title/$type/$imdb'
   id:
     | '__root__'
     | '/'
@@ -207,16 +141,10 @@ export interface FileRouteTypes {
     | '/guide'
     | '/search'
     | '/settings'
-    | '/sources'
-    | '/debrid/$id'
-    | '/debrid/search'
     | '/movies/$id'
     | '/play/$id'
     | '/watch/$id'
-    | '/debrid/'
     | '/movies/'
-    | '/debrid/addon/$type/$id'
-    | '/debrid/title/$type/$imdb'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -226,16 +154,10 @@ export interface RootRouteChildren {
   GuideRoute: typeof GuideRoute
   SearchRoute: typeof SearchRoute
   SettingsRoute: typeof SettingsRoute
-  SourcesRoute: typeof SourcesRoute
-  DebridIdRoute: typeof DebridIdRoute
-  DebridSearchRoute: typeof DebridSearchRoute
   MoviesIdRoute: typeof MoviesIdRoute
   PlayIdRoute: typeof PlayIdRoute
   WatchIdRoute: typeof WatchIdRoute
-  DebridIndexRoute: typeof DebridIndexRoute
   MoviesIndexRoute: typeof MoviesIndexRoute
-  DebridAddonTypeIdRoute: typeof DebridAddonTypeIdRoute
-  DebridTitleTypeImdbRoute: typeof DebridTitleTypeImdbRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -282,34 +204,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/sources': {
-      id: '/sources'
-      path: '/sources'
-      fullPath: '/sources'
-      preLoaderRoute: typeof SourcesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/debrid/': {
-      id: '/debrid/'
-      path: '/debrid'
-      fullPath: '/debrid/'
-      preLoaderRoute: typeof DebridIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/debrid/$id': {
-      id: '/debrid/$id'
-      path: '/debrid/$id'
-      fullPath: '/debrid/$id'
-      preLoaderRoute: typeof DebridIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/debrid/search': {
-      id: '/debrid/search'
-      path: '/debrid/search'
-      fullPath: '/debrid/search'
-      preLoaderRoute: typeof DebridSearchRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/movies/': {
       id: '/movies/'
       path: '/movies'
@@ -338,20 +232,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WatchIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/debrid/addon/$type/$id': {
-      id: '/debrid/addon/$type/$id'
-      path: '/debrid/addon/$type/$id'
-      fullPath: '/debrid/addon/$type/$id'
-      preLoaderRoute: typeof DebridAddonTypeIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/debrid/title/$type/$imdb': {
-      id: '/debrid/title/$type/$imdb'
-      path: '/debrid/title/$type/$imdb'
-      fullPath: '/debrid/title/$type/$imdb'
-      preLoaderRoute: typeof DebridTitleTypeImdbRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
@@ -362,16 +242,10 @@ const rootRouteChildren: RootRouteChildren = {
   GuideRoute: GuideRoute,
   SearchRoute: SearchRoute,
   SettingsRoute: SettingsRoute,
-  SourcesRoute: SourcesRoute,
-  DebridIdRoute: DebridIdRoute,
-  DebridSearchRoute: DebridSearchRoute,
   MoviesIdRoute: MoviesIdRoute,
   PlayIdRoute: PlayIdRoute,
   WatchIdRoute: WatchIdRoute,
-  DebridIndexRoute: DebridIndexRoute,
   MoviesIndexRoute: MoviesIndexRoute,
-  DebridAddonTypeIdRoute: DebridAddonTypeIdRoute,
-  DebridTitleTypeImdbRoute: DebridTitleTypeImdbRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

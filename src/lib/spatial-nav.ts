@@ -17,14 +17,15 @@ function candidates(withClosed: boolean) {
 export const isTouchScreen = () =>
   typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches && navigator.maxTouchPoints > 0;
 
-export function focusEl(el: HTMLElement) {
+/** `instant`: the remote's arrow is held or pressed quickly, so the page follows each step at once. */
+export function focusEl(el: HTMLElement, instant = false) {
   // on a phone the page doesn't pick an item for you (it would look selected); it only scrolls to it
   if (isTouchScreen()) {
     el.scrollIntoView({ block: "nearest", inline: "nearest" });
     return;
   }
   el.focus({ preventScroll: true });
-  scrollToShow(el);
+  scrollToShow(el, instant);
 }
 
 /** The nearest box around el that scrolls that way (null: nothing to scroll). */
@@ -42,8 +43,10 @@ function scroller(el: HTMLElement, axis: "x" | "y"): HTMLElement | null {
  * Smoothly brings el fully into view, like scrollIntoView({ block/inline: "nearest" }) (keeping
  * the scroll-padding margin). Worked out by hand: on the Fire Stick a smooth scrollIntoView that
  * had to go UP did nothing, so ▲ in Settings left the page stuck at the bottom; scrollBy works.
+ * Held or quick presses scroll without the animation: on the Fire Stick each new smooth scroll
+ * cut the last one short, so the list stalled and then jumped to the end.
  */
-function scrollToShow(el: HTMLElement) {
+function scrollToShow(el: HTMLElement, instant = false) {
   const r = el.getBoundingClientRect();
   for (const axis of ["y", "x"] as const) {
     const box = scroller(el, axis);
@@ -66,7 +69,8 @@ function scrollToShow(el: HTMLElement) {
       const above = Array.from(box.querySelectorAll<HTMLElement>(SEL)).some((o) => o !== el && o.getBoundingClientRect().bottom <= r.top);
       if (!above) by = -box.scrollTop;
     }
-    if (Math.abs(by) >= 1) box.scrollBy(axis === "y" ? { top: by, behavior: "smooth" } : { left: by, behavior: "smooth" });
+    const behavior: ScrollBehavior = instant ? "auto" : "smooth";
+    if (Math.abs(by) >= 1) box.scrollBy(axis === "y" ? { top: by, behavior } : { left: by, behavior });
   }
 }
 
@@ -82,7 +86,7 @@ export function focusFirst(root: ParentNode = document) {
   if (el) focusEl(el);
 }
 
-export function moveFocus(dir: Dir) {
+export function moveFocus(dir: Dir, instant = false) {
   const cur = document.activeElement as HTMLElement | null;
   if (!cur || !cur.matches(SEL)) {
     focusFirst(document.querySelector("main") ?? document);
@@ -154,7 +158,7 @@ export function moveFocus(dir: Dir) {
     // stepping into a menu or category list lands on its current item, not the nearest one
     const col = best.closest<HTMLElement>("[data-column]");
     if (col && !col.contains(cur)) best = col.querySelector<HTMLElement>("[data-current]") ?? best;
-    focusEl(best);
+    focusEl(best, instant);
     userMoved = true;
   }
 }
@@ -175,7 +179,14 @@ export function useBack(handler: () => boolean) {
   }, [handler]);
 }
 
+/** A press this soon after the last one counts as quick (no scroll animation). */
+const QUICK_MS = 300;
+/** While an arrow is held, move at most this often, so the screen keeps up with the focus. */
+const HELD_STEP_MS = 90;
+
 export function installSpatialNav(onBack: () => void) {
+  let lastKey = -Infinity;
+  let lastMove = -Infinity;
   const handler = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement | null;
     const typing = t?.tagName === "INPUT" || t?.tagName === "TEXTAREA";
@@ -183,7 +194,12 @@ export function installSpatialNav(onBack: () => void) {
     if (dir) {
       if (typing && (dir === "left" || dir === "right")) return;
       e.preventDefault();
-      moveFocus(dir);
+      const now = performance.now();
+      const quick = e.repeat || now - lastKey < QUICK_MS;
+      lastKey = now;
+      if (e.repeat && now - lastMove < HELD_STEP_MS) return;
+      lastMove = now;
+      moveFocus(dir, quick);
       return;
     }
     if (e.key === "Escape" || e.key === "GoBack" || e.key === "BrowserBack" || (e.key === "Backspace" && !typing)) {

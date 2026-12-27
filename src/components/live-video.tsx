@@ -1,4 +1,5 @@
 import { isNativeApp, isTvApp } from "@/lib/native";
+import { isApple } from "@/lib/apple";
 import { useEffect, useRef, useState } from "react";
 
 /**
@@ -134,11 +135,26 @@ export function LiveVideo({
     };
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     el.addEventListener("playing", onPlaying);
+    // Safari playing the stream itself: it says only that it failed; open it again a few times
+    const onError = () => {
+      if (cancelled || !el.getAttribute("src")) return;
+      if (reconnects.current < RECONNECTS) {
+        reconnects.current += 1;
+        report.current({ kind: "starting", again: true });
+        retryTimer = setTimeout(() => setAttempt((n) => n + 1), 2000 * reconnects.current);
+        return;
+      }
+      report.current({ kind: "error", message: "The channel did not play. It may be off air, or something else is playing on your subscription." });
+    };
+    el.addEventListener("error", onError);
 
     const timer = window.setTimeout(async () => {
       const { default: Hls } = await import("hls.js");
       if (cancelled) return;
-      if (Hls.isSupported()) {
+      // an iPhone / iPad / Mac: Safari plays live TV best by itself (and needs nothing from the
+      // provider's servers that a web page would)
+      const appleHls = isApple() && !!el.canPlayType("application/vnd.apple.mpegurl");
+      if (!appleHls && Hls.isSupported()) {
         hls = new Hls({
           // live TV: start near the live edge, keep a modest buffer for the Fire Stick
           liveSyncDurationCount: 2,
@@ -194,6 +210,7 @@ export function LiveVideo({
       window.clearTimeout(timer);
       if (retryTimer) clearTimeout(retryTimer);
       el.removeEventListener("playing", onPlaying);
+      el.removeEventListener("error", onError);
       // close the stream for real, so the one allowed connection is free for the next channel
       hls?.destroy();
       el.pause();

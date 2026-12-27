@@ -1,9 +1,9 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import { useDebrid } from "@/lib/debrid";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Channel, Title } from "@/lib/data";
 import { fmtTime } from "@/lib/data";
 import { useNow } from "@/lib/use-now";
+import { useUpdate } from "@/lib/update";
 import { cn } from "@/lib/utils";
 import { isTouchScreen } from "@/lib/spatial-nav";
 
@@ -66,7 +66,6 @@ const NAV = [
   { to: "/guide", label: "TV Guide", short: "Guide", icon: "☰" },
   { to: "/movies", label: "Films & Series", short: "Films", icon: "▶" },
   { to: "/search", label: "Search", short: "Search", icon: "⌕" },
-  { to: "/debrid", label: "Debrid", short: "Debrid", icon: "⇩" },
   { to: "/settings", label: "Settings", short: "Settings", icon: "⚙" },
 ] as const;
 
@@ -123,11 +122,10 @@ function useFocusInside(box: React.RefObject<HTMLElement | null>, initial: boole
 export function Sidebar() {
   const { pathname } = useLocation();
   const now = useNow();
-  // Debrid shows only once a debrid account is added in Settings
-  const hasDebrid = useDebrid() !== null;
   const nav = useRef<HTMLElement>(null);
   const touch = useTouchScreen();
   const open = useFocusInside(nav, false) || touch;
+  const hasUpdate = !!useUpdate().latest;
   return (
     <nav data-column ref={nav} {...(!open ? { "data-closed": "" } : {})}
       className={cn("relative z-20 h-screen shrink-0 overflow-hidden bg-sidebar transition-[width] duration-200", open ? "w-80 border-r border-border" : "w-0",
@@ -139,7 +137,7 @@ export function Sidebar() {
           </div>
           <div className="mt-1 text-2xl font-semibold text-muted-foreground tabular-nums">{fmtTime(now)}</div>
         </div>
-        {NAV.filter((n) => n.to !== "/debrid" || hasDebrid).map((n) => {
+        {NAV.map((n) => {
           const active = n.to === "/" ? pathname === "/" : pathname.startsWith(n.to);
           return (
             <Link
@@ -154,7 +152,11 @@ export function Sidebar() {
                 active ? "bg-secondary text-primary" : "text-sidebar-foreground",
               )}
             >
-              <span className="w-8 text-center text-3xl portrait:text-2xl">{n.icon}</span>
+              <span className="relative w-8 text-center text-3xl portrait:text-2xl">
+                {n.icon}
+                {/* a new version is waiting in Settings */}
+                {hasUpdate && n.to === "/settings" && <span className="absolute -right-1 top-0 h-3 w-3 rounded-full bg-primary" />}
+              </span>
               <span className="whitespace-nowrap portrait:hidden">{n.label}</span>
               <span className="hidden whitespace-nowrap portrait:inline">{n.short}</span>
             </Link>

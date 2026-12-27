@@ -8,11 +8,15 @@ import { ASPECTS, ASPECT_LABELS, saveAspect, savedAspect, saveVolume, savedVolum
 import { Btn, ScreenControls, VolumeControls } from "@/components/player-controls";
 import { useAccount } from "@/lib/channels";
 import { enterFullscreen, exitFullscreen, toggleFullscreen } from "@/lib/fullscreen";
-import { fmtDuration, getWatched, otherSource, saveWatched, titleIdentity, useSeriesInfo, vodUrl } from "@/lib/vod";
-import { useImdb } from "@/lib/addons";
+import { episodeName, fmtDuration, useSeriesInfo, vodUrl, type Episode } from "@/lib/vod";
+import { isFinished, saveUpNext, saveWatched, startOf } from "@/lib/history";
 
-/** `url`: a debrid / add-on link; without it the film or episode comes from the IPTV provider. */
-type PlaySearch = { ext: string; title: string; poster?: string; series?: string; from?: number; url?: string; adult?: boolean; subs?: SubRef };
+/** A film or episode from the IPTV provider. `from`: start here (seconds), else where you stopped. */
+type PlaySearch = { ext: string; title: string; poster?: string; series?: string; from?: number; subs?: SubRef };
+
+/** The "next episode" card shows in the last 30 s and counts down 10 s. */
+const CARD_AT = 30;
+const COUNTDOWN = 10;
 
 export const Route = createFileRoute("/play/$id")({
   validateSearch: (s: Record<string, unknown>): PlaySearch => ({
@@ -21,9 +25,7 @@ export const Route = createFileRoute("/play/$id")({
     ...(typeof s["poster"] === "string" ? { poster: s["poster"] } : {}),
     ...(typeof s["series"] === "string" ? { series: s["series"] } : {}),
     ...(typeof s["from"] === "number" ? { from: s["from"] } : {}),
-    ...(s["adult"] === true || s["adult"] === "true" ? { adult: true } : {}),
     ...(readSubRef(s["subs"]) ? { subs: readSubRef(s["subs"]) as SubRef } : {}),
-    ...(typeof s["url"] === "string" && /^https?:\/\//i.test(s["url"]) ? { url: s["url"] } : {}),
   }),
   head: () => ({
     meta: [
@@ -45,7 +47,8 @@ const toolbarButtons = () => Array.from(document.querySelectorAll<HTMLElement>("
  * Films and episodes. Keys: ◀ ▶ back 10 s / forward 30 s (or move along the toolbar once a
  * button has the focus) · ▼ to the toolbar, ▲ away from it · OK play/pause (or press the button
  * in focus) · Space play/pause · M mute · + − volume · A / ☰ picture size · F full screen.
- * It carries on where you stopped, and a series goes on to the next episode by itself.
+ * It carries on where you stopped. In a series, a card offers the next episode in the last
+ * 30 seconds and plays it after a 10-second countdown (OK: now · Back: stay); ⏭ / N any time.
  */
 function VodPlayer() {
   const { id } = Route.useParams();
@@ -54,7 +57,7 @@ function VodPlayer() {
   const account = useAccount();
   const isEpisode = id.startsWith("e-");
   const realId = id.slice(2);
-  const src = search.url ?? (account ? vodUrl(account, isEpisode ? "episode" : "film", realId, search.ext) : null);
+  const src = account ? vodUrl(account, isEpisode ? "episode" : "film", realId, search.ext) : null;
 
   const video = useRef<HTMLVideoElement>(null);
   const [time, setTime] = useState(0);
@@ -80,8 +83,10 @@ function VodPlayer() {
   const series = useSeriesInfo(isEpisode && search.series ? account : null, search.series ?? null);
   const episodes = series.data?.episodes ?? [];
   const at = episodes.findIndex((e) => e.id === realId);
-  const next = at >= 0 ? episodes[at + 1] : undefined;
+  const next: Episode | undefined = at >= 0 ? episodes[at + 1] : undefined;
   const seriesName = series.data?.name.replace(/\s*\(\d{4}\)\s*$/, "") ?? "";
+  const nextLabel = next ? `S${next.season} E${next.number} · ${episodeName(next)}` : "";
+  const nextTitle = next ? `${seriesName} · S${next.season} E${next.number}` : "";
 
   // picture shape, sound, full screen (shared with live TV, remembered)
   const [aspect, setAspect] = useState<Aspect>("fit");
@@ -157,18 +162,25 @@ function VodPlayer() {
     else void navigate({ to: "/movies" });
   }, [navigate]);
 
-  // which title this is (IMDb number), so the history keeps one entry per title whatever the source
-  const sr = search.subs;
-  const matched = useImdb(sr && !sr.imdb && sr.name && !search.adult
-    ? { type: sr.type, name: sr.name, ...(sr.year ? { year: sr.year } : {}), ...(sr.tmdb ? { tmdb: sr.tmdb } : {}) }
-    : null, sr?.other);
-  const imdbId = search.adult ? null : sr?.imdb ?? matched.data ?? null;
-  const same = useRef<string | undefined>(undefined);
-  same.current = imdbId && sr ? titleIdentity(imdbId, sr.type, sr.season, sr.episode) : undefined;
-
   // where you stopped: saved every 10 s, on pause and on leaving
-  const meta = useRef({ title: search.title, poster: search.poster ?? null, ext: search.ext, series: search.series, url: search.url, adult: search.adult, subs: search.subs });
-  meta.current = { title: search.title, poster: search.poster ?? null, ext: search.ext, series: search.series, url: search.url, adult: search.adult, subs: search.subs };
+  const meta = useRef({ title: search.title, poster: search.poster ?? null, ext: search.ext, series: search.series, subs: search.subs });
+  meta.current = { title: search.title, poster: search.poster ?? null, ext: search.ext, series: search.series, subs: search.subs };
+  const nextRef = useRef<{ ep: Episode; title: string } | null>(null);
+  nextRef.current = next && search.series ? { ep: next, title: nextTitle } : null;
+  /** After the end of an episode: the next one waits in "continue watching". */
+  const keepNext = useCallback((pos: number, dur: number) => {
+    const n = nextRef.current;
+    if (!n || !isFinished(pos, dur)) return;
+    saveUpNext({
+      key: `e-${n.ep.id}`,
+      at: Date.now() + 1,
+      title: n.title,
+      poster: meta.current.poster,
+      ext: n.ep.ext,
+      ...(meta.current.series ? { seriesId: meta.current.series } : {}),
+      ...(meta.current.subs ? { subs: { ...meta.current.subs, season: n.ep.season, episode: n.ep.number } } : {}),
+    });
+  }, []);
   const save = useCallback(() => {
     const el = video.current;
     if (!el || !Number.isFinite(el.duration) || el.duration <= 0) return;
@@ -181,12 +193,10 @@ function VodPlayer() {
       poster: meta.current.poster,
       ext: meta.current.ext,
       ...(meta.current.series ? { seriesId: meta.current.series } : {}),
-      ...(meta.current.url ? { url: meta.current.url } : {}),
-      ...(meta.current.adult ? { adult: true } : {}),
       ...(meta.current.subs ? { subs: meta.current.subs } : {}),
-      ...(same.current ? { same: same.current } : {}),
     });
-  }, [id]);
+    keepNext(el.currentTime, el.duration);
+  }, [id, keepNext]);
   useEffect(() => {
     const t = setInterval(save, 10_000);
     return () => {
@@ -205,13 +215,22 @@ function VodPlayer() {
         ext: next.ext,
         title: `${seriesName} · S${next.season} E${next.number}`,
         series: search.series,
-        from: 0,
         ...(search.poster ? { poster: search.poster } : {}),
         ...(search.subs ? { subs: { ...search.subs, season: next.season, episode: next.number } } : {}),
       },
       replace: true,
     });
   }, [next, search.series, search.poster, search.subs, seriesName, navigate, save]);
+
+  // the "next episode" card: the last 30 s of an episode, counting down 10 s (Back hides it)
+  const [dismissed, setDismissed] = useState(false);
+  useEffect(() => setDismissed(false), [id]);
+  const remaining = dur > 0 ? dur - time : Infinity;
+  const cardOn = !!next && dur > 300 && remaining <= CARD_AT && !dismissed && state !== "error";
+  const countdown = Math.max(0, Math.ceil(remaining - (CARD_AT - COUNTDOWN)));
+  useEffect(() => {
+    if (cardOn && countdown === 0 && !paused) playNext();
+  }, [cardOn, countdown, paused, playNext]);
 
   // load the file, and carry on where you stopped (5 s earlier, to pick up the thread)
   useEffect(() => {
@@ -220,17 +239,10 @@ function VodPlayer() {
     setState("starting");
     setTime(0);
     setDur(0);
-    const start = search.from ?? Math.max(0, (getWatched(id)?.pos ?? 0) - 5);
+    const start = search.from ?? startOf(id);
     const onMeta = () => {
       setDur(el.duration);
-      let at = start;
-      // first time with this source: carry on from another source of the same title
-      // (only when the two are about as long, so it's the same cut of the film)
-      if (search.from === undefined && !getWatched(id) && same.current) {
-        const o = otherSource(id, same.current);
-        if (o && Math.abs(o.dur - el.duration) < el.duration * 0.1) at = Math.max(0, o.pos - 5);
-      }
-      if (at > 0 && at < el.duration - 60) el.currentTime = at;
+      if (start > 0 && start < el.duration - 60) el.currentTime = start;
     };
     el.addEventListener("loadedmetadata", onMeta, { once: true });
     el.src = src;
@@ -267,12 +279,21 @@ function VodPlayer() {
     else el.pause();
   }, []);
 
-  const latest = useRef({ visible });
-  latest.current = { visible };
+  const latest = useRef({ visible, cardOn });
+  latest.current = { visible, cardOn };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = e.key;
-      if (k === "Escape" || k === "Backspace" || k === "GoBack" || k === "BrowserBack") return;
+      const back = k === "Escape" || k === "Backspace" || k === "GoBack" || k === "BrowserBack";
+      // the next-episode card: Back hides it (and stays), OK plays the next episode now
+      if (latest.current.cardOn && (back || (k === "Enter" && (document.activeElement as HTMLElement | null)?.dataset["toolbar"] === undefined))) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (back) setDismissed(true);
+        else playNext();
+        return;
+      }
+      if (back) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       const focused = document.activeElement as HTMLElement | null;
@@ -312,6 +333,7 @@ function VodPlayer() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [show, nextAspect, toggleMute, setVolume, togglePlay, seekBy, playNext, state, toggleSubs, subsOpen]);
 
+
   // --- inside the Fire Stick app: the device's own player plays it -------------------------
   const native = useNativeApp();
   const subList = useSubtitleList(search.subs);
@@ -328,7 +350,7 @@ function VodPlayer() {
     if (!native || !src || launched.current === id) return;
     const ready =
       waited ||
-      ((!search.subs || !subList.isPending) && (!sr || sr.imdb || !sr.name || search.adult || !matched.isPending) && (!isEpisode || !search.series || !series.isPending));
+      ((!search.subs || !subList.isPending) && (!isEpisode || !search.series || !series.isPending));
     if (!ready) return;
     launched.current = id;
     const prefs = savedSubPrefs();
@@ -338,12 +360,7 @@ function VodPlayer() {
       ...files.filter((f) => f.lang === want).slice(0, 3),
       ...files.filter((f) => f.lang !== want && (f.lang === "tur" || f.lang === "eng")).slice(0, 3),
     ];
-    const own = getWatched(id);
-    let start = search.from ?? (own ? Math.max(0, own.pos - 5) : 0);
-    if (search.from === undefined && !own && same.current) {
-      const o = otherSource(id, same.current);
-      if (o) start = Math.max(0, o.pos - 5);
-    }
+    const start = search.from ?? startOf(id);
     playNative({
       key: id,
       url: src,
@@ -352,16 +369,14 @@ function VodPlayer() {
       lang: prefs.lang,
       size: prefs.size,
       next: !!next,
+      ...(next ? { nextTitle: nextLabel, ...(next.still ? { nextStill: next.still } : {}) } : {}),
       subs: pick.map((f) => ({ url: f.url, lang: f.lang, label: langName(f.lang) })),
       meta: {
         title: search.title,
         poster: search.poster ?? null,
         ext: search.ext,
         ...(search.series ? { seriesId: search.series } : {}),
-        ...(search.url ? { url: search.url } : {}),
-        ...(search.adult ? { adult: true } : {}),
         ...(search.subs ? { subs: search.subs } : {}),
-        ...(same.current ? { same: same.current } : {}),
       },
     });
   }); // eslint-disable-line react-hooks/exhaustive-deps
@@ -369,10 +384,11 @@ function VodPlayer() {
     () =>
       onNativeDone((d) => {
         if (d.key !== id) return;
+        keepNext(d.pos, d.dur);
         if (d.action === "next") playNext();
         else goBack();
       }),
-    [id, playNext, goBack],
+    [id, playNext, goBack, keepNext],
   );
 
   const barShown = visible || paused || state !== "playing" || subsOpen;
@@ -412,13 +428,17 @@ function VodPlayer() {
           onError={() => setState("error")}
           onEnded={() => {
             save();
-            if (next) playNext();
+            if (next && !dismissed) playNext();
             else goBack();
           }}
         />
       </div>
 
       <SubtitleText subs={subs} raised={barShown} high={subsOpen} />
+      {cardOn && next && (
+        <NextCard label={nextLabel} still={next.still ?? search.poster ?? null} countdown={countdown} paused={paused} raised={barShown}
+          onPlay={playNext} onHide={() => setDismissed(true)} />
+      )}
       {note && <div className="pointer-events-none absolute top-12 right-16 rounded-2xl bg-background/80 px-8 py-4 text-3xl font-bold">{note}</div>}
 
       {(state === "starting" || state === "waiting") && (
@@ -432,9 +452,7 @@ function VodPlayer() {
       {state === "error" && (
         <div className="absolute inset-x-0 top-1/3 grid place-items-center">
           <div className="max-w-4xl rounded-3xl bg-background/85 px-12 py-8 text-center text-4xl font-semibold">
-            {search.url
-              ? "This source did not play. This device may not handle its format (4K / HEVC / x265 often fail): pick another source, ideally 1080p x264."
-              : "This file did not play. The provider may not have it, or this device can't play its format."}
+            This file did not play. The provider may not have it, or this device can't play its format.
             <div className="mt-4 text-2xl text-muted-foreground">OK to try again · Back to leave</div>
           </div>
         </div>
@@ -490,6 +508,33 @@ function VodPlayer() {
         <div className="mt-3 text-lg text-muted-foreground">
           ◀▶ −10 s / +30 s · OK pause · ▼ buttons · C subtitles · M mute · + − volume · Back to exit
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** Netflix-style: the next episode, with a countdown, in the corner. */
+function NextCard({ label, still, countdown, paused, raised, onPlay, onHide }: {
+  label: string; still: string | null; countdown: number; paused: boolean; raised: boolean; onPlay: () => void; onHide: () => void;
+}) {
+  return (
+    <div className={`absolute right-16 z-10 flex w-[34rem] flex-col overflow-hidden rounded-3xl bg-background/90 shadow-2xl transition-all duration-300 ${raised ? "bottom-80" : "bottom-16"}`}>
+      {still && <img src={still} alt="" referrerPolicy="no-referrer" className="h-48 w-full object-cover" />}
+      <div className="space-y-3 p-6">
+        <div className="text-xl font-semibold uppercase tracking-wide text-muted-foreground">Next episode</div>
+        <div className="line-clamp-2 text-3xl font-black">{label}</div>
+        <div className="flex items-center gap-4 pt-2">
+          <button type="button" onClick={(e) => { e.stopPropagation(); onPlay(); }}
+            className="relative flex-1 overflow-hidden rounded-2xl bg-primary px-6 py-4 text-2xl font-bold text-primary-foreground">
+            <span className="absolute inset-y-0 left-0 bg-foreground/20 transition-[width] duration-1000 ease-linear"
+              style={{ width: `${((COUNTDOWN - countdown) / COUNTDOWN) * 100}%` }} />
+            <span className="relative">{paused ? "▶ Play now" : `▶ Playing in ${countdown}`}</span>
+          </button>
+          <button type="button" onClick={(e) => { e.stopPropagation(); onHide(); }} className="rounded-2xl bg-secondary px-6 py-4 text-2xl font-bold">
+            Hide
+          </button>
+        </div>
+        <div className="text-lg text-muted-foreground">OK play now · Back keep watching</div>
       </div>
     </div>
   );

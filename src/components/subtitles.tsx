@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { Captions } from "lucide-react";
+import { SettingsCard } from "@/components/settings-card";
+import { useEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
 import { cueAt, langName, loadCues, sameLang, saveSubPrefs, savedSubPrefs, sortedLangs, useSubtitleList, type Cue, type SubPrefs, type SubRef, type SubSize, DEFAULT_LANG_CHOICES, DEFAULT_SUB_LANG, useSubPrefs } from "@/lib/subtitles";
 import { cn } from "@/lib/utils";
 
@@ -93,35 +95,78 @@ const SIZE_LABELS: Record<SubSize, string> = { s: "Small", m: "Medium", l: "Larg
 const SIZE_CHOICES: SubSize[] = ["s", "m", "l"];
 
 /** Settings: the subtitle language every film starts with, and the text size. */
+const MAIN_LANGS = ["rum", "tur", "eng"];
+
 export function SubtitleSettings() {
   const prefs = useSubPrefs();
   const set = (p: Partial<SubPrefs>) => saveSubPrefs({ ...savedSubPrefs(), ...p });
-  const chip = "tv-focus-flat shrink-0 rounded-2xl px-8 py-4 text-2xl font-bold";
+  const others = DEFAULT_LANG_CHOICES.filter((l) => !MAIN_LANGS.includes(l));
+  const [more, setMore] = useState(false);
+  const otherChosen = !!prefs.lang && others.includes(prefs.lang);
+  const panel = "rounded-2xl bg-background/40 p-5 portrait:p-4";
+  const row = "flex flex-wrap items-center gap-x-5 gap-y-3";
+  const label = "text-base font-semibold uppercase tracking-wider text-muted-foreground";
   return (
-    <section className="mt-10 rounded-3xl bg-card p-10">
-      <h2 className="text-4xl font-black">Subtitles</h2>
-      <p className="mt-2 text-2xl text-muted-foreground">
-        Films and episodes start with this language when it's available. You can still change it in the player (press C) for one film.
-      </p>
-      <div className="mt-6 text-2xl font-bold">Default language</div>
-      <div className="mt-3 flex flex-wrap gap-3">
-        {[null, ...DEFAULT_LANG_CHOICES].map((l) => (
-          <button key={l ?? "off"} data-nav aria-pressed={prefs.lang === l} onClick={() => set({ lang: l })}
-            className={cn(chip, prefs.lang === l ? "bg-primary text-primary-foreground" : "bg-secondary")}>
-            {l ? langName(l) : "Off"}
-          </button>
-        ))}
+    <SettingsCard icon={<Captions />} tone="violet" title="Subtitles" className="col-span-2 portrait:col-span-1"
+      hint="Films and episodes start with this language when it's there. Change it for one film in the player (C).">
+      <div className="grid grid-cols-[3fr_2fr] gap-6 portrait:grid-cols-1 portrait:gap-4">
+        <div className={panel}>
+          <div className={row}>
+            <div className={label}>Language</div>
+            <Segmented>
+              {[null, ...MAIN_LANGS].map((l) => (
+                <SegButton key={l ?? "off"} on={prefs.lang === l} onClick={() => set({ lang: l })}>{l ? langName(l) : "Off"}</SegButton>
+              ))}
+              {otherChosen && <SegButton on onClick={() => setMore((m) => !m)}>{langName(prefs.lang as string)}</SegButton>}
+            </Segmented>
+            <button data-nav onClick={() => setMore((m) => !m)}
+              className="tv-focus-flat rounded-xl px-4 py-2 text-lg font-semibold text-muted-foreground">
+              {more ? "▴ Fewer languages" : `▾ More languages (${others.length})`}
+            </button>
+          </div>
+          {more && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {others.map((l) => (
+                <button key={l} data-nav aria-pressed={prefs.lang === l} onClick={() => set({ lang: l })}
+                  className={cn("tv-focus-flat rounded-xl px-4 py-2 text-lg font-semibold", prefs.lang === l ? "bg-primary text-primary-foreground" : "bg-secondary/70")}>
+                  {langName(l)}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className={panel}>
+          <div className={row}>
+            <div className={label}>Text size</div>
+            <Segmented>
+              {SIZE_CHOICES.map((sz) => (
+                <SegButton key={sz} on={prefs.size === sz} onClick={() => set({ size: sz })}>{SIZE_LABELS[sz]}</SegButton>
+              ))}
+            </Segmented>
+          </div>
+          <div className="mt-4 grid h-20 place-items-center overflow-hidden rounded-xl bg-black/60">
+            <span className={cn("rounded-lg bg-black/65 px-4 py-1 font-semibold text-white", SIZES[prefs.size])}
+              style={{ textShadow: "0 2px 4px rgba(0,0,0,0.9)" }}>
+              Subtitles look like this
+            </span>
+          </div>
+        </div>
       </div>
-      <div className="mt-8 text-2xl font-bold">Text size</div>
-      <div className="mt-3 flex flex-wrap gap-3">
-        {SIZE_CHOICES.map((s) => (
-          <button key={s} data-nav aria-pressed={prefs.size === s} onClick={() => set({ size: s })}
-            className={cn(chip, prefs.size === s ? "bg-primary text-primary-foreground" : "bg-secondary")}>
-            {SIZE_LABELS[s]}
-          </button>
-        ))}
-      </div>
-    </section>
+    </SettingsCard>
+  );
+}
+
+/** Buttons joined into one bar, the chosen one lit. */
+function Segmented({ children }: { children: ReactNode }) {
+  return <div className="inline-flex flex-wrap gap-1 rounded-2xl bg-secondary/60 p-1.5">{children}</div>;
+}
+
+function SegButton({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button data-nav aria-pressed={on} onClick={onClick}
+      className={cn("tv-focus-flat rounded-xl px-5 py-2.5 text-lg font-bold transition-colors", on ? "bg-primary text-primary-foreground shadow" : "text-foreground/85")}>
+      {children}
+    </button>
   );
 }
 

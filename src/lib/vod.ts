@@ -1,13 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
 import type { Account } from "./xtream";
-import type { SubRef } from "./subtitles";
 
 /**
  * Films and series from the provider (the same Xtream login as live TV).
  *
  * The lists are big (12,000 films, 3,000 series), so they load one category at a time, and the
- * full lists only when searching. Where you stopped in a film or episode is kept on the device.
+ * full lists only when searching. Where you stopped is in src/lib/history.ts.
  */
 
 export type VodKind = "films" | "series";
@@ -65,6 +63,10 @@ export type Episode = {
   still: string | null;
   ext: string;
 };
+
+/** An episode's own name ("Pilot"), without the "Show S01 E01 -" the provider often puts in front. */
+export const episodeName = (e: Pick<Episode, "title" | "number">) =>
+  e.title.replace(/^.*?S\d+\s*E\d+\s*[-–:]?\s*/i, "") || `Episode ${e.number}`;
 
 export type SeriesInfo = {
   name: string;
@@ -278,104 +280,6 @@ export function useSeriesInfo(a: Account | null, id: string | null) {
   return useQuery({ queryKey: ["series-info", id], enabled: a !== null && id !== null, queryFn: () => seriesInfo(a as Account, id as string), staleTime: HOUR });
 }
 
-// --- where you stopped -------------------------------------------------------------------
-
-/** One film or episode you started: key "f-<id>" or "e-<id>". */
-export type Watched = {
-  key: string;
-  pos: number; // seconds
-  dur: number; // seconds
-  at: number; // when last watched
-  title: string; // "Alone" or "Show · S1 E3"
-  poster: string | null;
-  ext: string;
-  seriesId?: string;
-  url?: string; // debrid / add-on link (provider titles build theirs from the login)
-  adult?: boolean; // from an 18+ add-on: never kept in the history
-  subs?: SubRef; // how to find its subtitles again
-  same?: string; // the title itself ("tt123" / "tt123:1:2"): one entry per title, whatever the source
-};
-
-/** "tt…" for a film, "tt…:season:episode" for an episode. */
-export const titleIdentity = (imdb: string, type: "movie" | "series", season?: number, episode?: number) =>
-  type === "series" ? `${imdb}:${season ?? 1}:${episode ?? 1}` : imdb;
-
-/** The same title watched from another source (for carrying on where you were). */
-export function otherSource(key: string, same: string): Watched | null {
-  return Object.values(readAll()).filter((w) => w.same === same && w.key !== key).sort((x, y) => y.at - x.at)[0] ?? null;
-}
-
-/** Newest entry of each title (entries saved before titles were tagged count by their own key). */
-function onePerTitle(list: Watched[]): Watched[] {
-  const seen = new Set<string>();
-  return list
-    .sort((x, y) => y.at - x.at)
-    .filter((w) => {
-      const id = w.same ?? w.key;
-      if (seen.has(id)) return false;
-      seen.add(id);
-      return true;
-    });
-}
-
-/** What the player needs to carry on with a title from the history. */
-export function resumeSearch(w: Watched) {
-  return {
-    ext: w.ext,
-    title: w.title,
-    ...(w.poster ? { poster: w.poster } : {}),
-    ...(w.seriesId ? { series: w.seriesId } : {}),
-    ...(w.url ? { url: w.url } : {}),
-    ...(w.subs ? { subs: w.subs } : {}),
-  };
-}
-
-const PROGRESS_KEY = "sofatv-progress";
-const KEEP = 60;
-
-function readAll(): Record<string, Watched> {
-  try {
-    return (JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? "{}") as Record<string, Watched>) ?? {};
-  } catch {
-    return {};
-  }
-}
-
-export function getWatched(key: string): Watched | null {
-  return readAll()[key] ?? null;
-}
-
-/** Saved while playing; finished titles (last 3 minutes) are dropped from "continue watching". */
-export function saveWatched(w: Watched): void {
-  const all = readAll();
-  // 18+ titles never go into the watch history
-  const finished = w.dur > 0 && w.pos > w.dur - 180;
-  if (w.adult || finished) delete all[w.key];
-  else if (w.pos >= 30) all[w.key] = w;
-  // one entry per title: this one replaces the same film from other sources (finished: all go)
-  if (w.same && !w.adult && (finished || w.pos >= 30))
-    for (const k of Object.keys(all)) if (k !== w.key && all[k]?.same === w.same) delete all[k];
-  const kept = onePerTitle(Object.values(all)).slice(0, KEEP);
-  try {
-    localStorage.setItem(PROGRESS_KEY, JSON.stringify(Object.fromEntries(kept.map((k) => [k.key, k]))));
-  } catch {
-    /* not kept */
-  }
-  window.dispatchEvent(new Event("sofatv-progress"));
-}
-
-export function useContinueWatching(): Watched[] {
-  const [list, setList] = useState<Watched[]>([]);
-  useEffect(() => {
-    // (18+ entries saved before this rule are skipped too)
-    const read = () => setList(onePerTitle(Object.values(readAll()).filter((w) => !w.adult)));
-    read();
-    window.addEventListener("sofatv-progress", read);
-    return () => window.removeEventListener("sofatv-progress", read);
-  }, []);
-  return list;
-}
-
 export function fmtDuration(totalSecs: number): string {
   const s = Math.max(0, Math.floor(totalSecs));
   const h = Math.floor(s / 3600);
@@ -383,16 +287,4 @@ export function fmtDuration(totalSecs: number): string {
   const sec = s % 60;
   const mm = String(m).padStart(h ? 2 : 1, "0");
   return h ? `${h}:${mm}:${String(sec).padStart(2, "0")}` : `${mm}:${String(sec).padStart(2, "0")}`;
-}
-
-/** Forget where you stopped: the titles whose key matches (one, or a whole group). */
-export function removeWatched(match: (key: string) => boolean): void {
-  const all = readAll();
-  for (const k of Object.keys(all)) if (match(k)) delete all[k];
-  try {
-    localStorage.setItem(PROGRESS_KEY, JSON.stringify(all));
-  } catch {
-    /* not kept */
-  }
-  window.dispatchEvent(new Event("sofatv-progress"));
 }
