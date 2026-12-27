@@ -22,7 +22,7 @@ Step by step: [INSTALL.md](INSTALL.md). New versions come with the **Update** bu
 - **Live TV** with channel groups, favourites and recently watched channels
 - **Films and series** with subtitles, and "continue watching"
 - **Next episode** starts by itself after a countdown, and finished episodes are ticked
-- **TV guide** (Turkish channels only for now)
+- **TV guide** with what's on now and next
 - **No typing with the remote:** scan a code on the TV and paste your playlist link on your phone
 - **Your login stays on your device.** There is no KaraTV account
 
@@ -40,8 +40,8 @@ The channels, films and pictures in these screenshots are invented.
 
 - The playlist link must contain `username=` and `password=` (an "Xtream" link, the most common kind).
   Plain `.m3u` files don't work yet.
-- **No channels showing?** At first only the Turkish groups are on. Pick yours in **Settings → Choose groups**.
-- Subtitles start in Romanian. Change the language in **Settings → Subtitles**.
+- Choose which channel groups you see in **Settings → Choose groups**, and your subtitle language in
+  **Settings → Subtitles**.
 - Windows shows a warning when you install, because the app isn't signed with a paid certificate.
 
 ## Tell us what you think
