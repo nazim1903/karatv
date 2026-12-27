@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { CategoryColumn, Progress, VodPoster } from "@/components/tv";
 import { chosenGroupIds, useAccount, useGroupChoice } from "@/lib/channels";
-import { groupLabel } from "@/lib/xtream";
+import { groupLabels } from "@/lib/xtream";
 import { cleanTitle, useCategories, useTitlesIn, type VodKind } from "@/lib/vod";
 import { resumeSearch, useContinueWatching, type Watched } from "@/lib/history";
 import { cn } from "@/lib/utils";
@@ -63,6 +63,7 @@ function Movies() {
   const choice = useGroupChoice(tab);
   const on = chosenGroupIds(cats.data ?? [], choice, tab);
   const shown = (cats.data ?? []).filter((c) => on.has(c.id));
+  const labels = groupLabels(shown.map((c) => c.name));
   const watching = useContinueWatching();
   const started = continueOf(watching, tab);
   const inContinue = started.length > 0 && (wantCat === CONTINUE || wantCat === undefined);
@@ -134,7 +135,8 @@ function Movies() {
       <CategoryColumn>
         {tabs}
         {cats.isPending && <p className="px-2 text-2xl text-muted-foreground">Loading…</p>}
-        {cats.data && shown.length === 0 && (
+        {cats.data?.length === 0 && <p className="px-2 text-2xl text-muted-foreground">Your playlist has no {TAB_LABELS[tab].toLowerCase()}.</p>}
+        {!!cats.data?.length && shown.length === 0 && (
           <Link to="/groups" search={{ kind: tab }} data-nav className="tv-focus-flat block rounded-2xl bg-secondary px-6 py-4 text-2xl">
             No groups chosen. Choose groups…
           </Link>
@@ -151,14 +153,14 @@ function Movies() {
             onClick={() => pick(c.id)}
             className={cn("tv-focus-flat w-full rounded-2xl px-6 py-4 text-left text-2xl font-semibold",
               !inContinue && c.id === cat ? "bg-secondary text-primary" : "text-foreground")}>
-            {groupLabel(c.name)}
+            {labels.get(c.name)}
           </button>
         ))}
       </CategoryColumn>
 
       <div data-content className="no-scrollbar flex-1 scroll-py-10 overflow-y-auto p-10 portrait:min-h-0">
         <h1 className="mb-8 text-3xl font-black text-muted-foreground portrait:mb-4 portrait:text-2xl">
-          {TAB_LABELS[tab]} · <span className="text-foreground">{inContinue ? "Continue watching" : groupLabel(shown.find((c) => c.id === cat)?.name ?? "")}</span>
+          {TAB_LABELS[tab]} · <span className="text-foreground">{inContinue ? "Continue watching" : (labels.get(shown.find((c) => c.id === cat)?.name ?? "") ?? "")}</span>
         </h1>
         {inContinue && (
           <div className="grid grid-cols-6 gap-x-8 gap-y-10">

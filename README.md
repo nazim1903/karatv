@@ -38,8 +38,7 @@ The channels, films and pictures in these screenshots are invented.
 
 ## Good to know
 
-- The playlist link must contain `username=` and `password=` (an "Xtream" link, the most common kind).
-  Plain `.m3u` files don't work yet.
+- Any playlist link works: a plain M3U link, or a provider login link (Xtream).
 - Choose which channel groups you see in **Settings → Choose groups**, and your subtitle language in
   **Settings → Subtitles**.
 - Windows shows a warning when you install, because the app isn't signed with a paid certificate.

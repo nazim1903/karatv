@@ -1,11 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
+import { setGuideFrom } from "./guide";
+import { setUpBefore } from "./first-run";
+import { hashId, loadM3u } from "./m3u";
 import { CHANNELS, GROUPS, type Channel } from "./data";
 import {
   type Account,
   groupCountry,
   groupLabel,
-  isDefaultGroup,
+  groupLabels,
   liveChannels,
   savedAccount,
   shortEpg,
@@ -14,7 +17,7 @@ import {
 
 /**
  * The channels every screen shows: the provider's channels in the groups chosen on the device
- * (the Turkish ones until the user picks), or the sample channels until a playlist link is
+ * (none until the user picks), or the sample channels until a playlist link is
  * saved. The whole list is kept on the device for a day, so the app opens straight away; it
  * refreshes in the background after that.
  */
@@ -31,6 +34,8 @@ export type ChannelList = {
   loading: boolean;
   error: string | null;
   account: Account | null;
+  /** the playlist is in, but no groups are on: the user has to choose some */
+  choose: boolean;
 };
 
 function hueOf(name: string): number {
@@ -52,7 +57,7 @@ export type GroupInfo = { id: string; name: string; label: string; country: stri
 type Cached = { at: number; key: string; groups: GroupInfo[]; channels: Channel[] };
 
 function accountKey(a: Account) {
-  return `${a.base}|${a.username}`;
+  return a.m3u ? `m3u|${hashId(a.m3u)}` : `${a.base}|${a.username}`;
 }
 
 function readCache(a: Account): Cached | null {
@@ -80,6 +85,7 @@ async function fetchChannels(a: Account): Promise<Cached> {
     logo: c.logo,
     streamId: c.streamId,
     epgId: c.epgId,
+    ...(c.url ? { url: c.url } : {}),
   }));
   const info: GroupInfo[] = groups.map((g) => ({
     id: g.id,
@@ -132,6 +138,12 @@ export function saveGroups(ids: string[], kind: GroupKind = "live"): void {
   window.dispatchEvent(new Event("sofatv-groups"));
 }
 
+/** Forget the choices (another playlist: its groups are different). */
+export function clearGroups(): void {
+  for (const k of ["live", "films", "series"] as const) localStorage.removeItem(groupsKey(k));
+  window.dispatchEvent(new Event("sofatv-groups"));
+}
+
 export function useGroupChoice(kind: GroupKind = "live"): string[] | null {
   const [ids, setIds] = useState<string[] | null>(null);
   useEffect(() => {
@@ -148,14 +160,16 @@ export function useGroupChoice(kind: GroupKind = "live"): string[] | null {
 }
 
 /**
- * Which groups are on: the saved choice, or by default the Turkish ones (live TV), and for
- * films and series the Turkish and general ones ("●| NETFLIX", "PAZARTESI DIZILERI"…), since
- * the provider files Turkish series there.
+ * Which groups are on: the saved choice. Until there is one, no channel groups (unless there is only
+ * one group), and every film and series group. Devices set up before 1.10 keep what they showed.
  */
 export function chosenGroupIds(all: { id: string; name: string }[], choice: string[] | null, kind: GroupKind = "live"): Set<string> {
   if (choice) return new Set(choice);
-  const byDefault = kind === "live" ? isDefaultGroup : (name: string) => ["TR", "Other"].includes(groupCountry(name));
-  return new Set(all.filter((g) => byDefault(g.name)).map((g) => g.id));
+  if (setUpBefore()) {
+    const before = kind === "live" ? ["TR"] : ["TR", "Other"];
+    return new Set(all.filter((g) => before.includes(groupCountry(g.name))).map((g) => g.id));
+  }
+  return new Set(kind === "live" && all.length > 1 ? [] : all.map((g) => g.id));
 }
 
 /** Every group the provider has (for the Channel groups page), with the loading state. */
@@ -188,11 +202,27 @@ export function useChannels(): ChannelList {
     if (!data) return { channels: [] as Channel[], groups: [] as string[] };
     const on = chosenGroupIds(data.groups, choice);
     const groups = data.groups.filter((g) => on.has(g.id) && g.count > 0);
-    const channels = data.channels.filter((c) => c.groupId !== undefined && on.has(c.groupId)).map((c, i) => ({ ...c, number: i + 1 }));
-    return { channels, groups: groups.map((g) => g.label) };
+    const names = groupLabels(groups.map((g) => g.name));
+    const label = new Map(groups.map((g) => [g.id, names.get(g.name) ?? g.name]));
+    const channels = data.channels
+      .filter((c) => c.groupId !== undefined && on.has(c.groupId))
+      .map((c, i) => ({ ...c, group: label.get(c.groupId as string) ?? c.group, number: i + 1 }));
+    return { channels, groups: [...new Set(label.values())] };
   }, [data, choice]);
+  // the TV guide follows the countries of the chosen groups, and the playlist's own guide
+  useEffect(() => {
+    if (!data || !account) return;
+    const on = chosenGroupIds(data.groups, choice);
+    const countries = [...new Set(data.groups.filter((g) => on.has(g.id)).map((g) => groupCountry(g.name)))];
+    if (!account.m3u) return setGuideFrom(countries, []);
+    let gone = false;
+    loadM3u(account.m3u).then((m) => !gone && setGuideFrom(countries, m.guides), () => undefined);
+    return () => {
+      gone = true;
+    };
+  }, [data, choice, account]);
   if (!account) {
-    return { source: "sample", channels: CHANNELS, groups: [...GROUPS], loading: false, error: null, account: null };
+    return { source: "sample", channels: CHANNELS, groups: [...GROUPS], loading: false, error: null, account: null, choose: false };
   }
   return {
     source: "live",
@@ -201,6 +231,7 @@ export function useChannels(): ChannelList {
     loading: query.isPending,
     error: query.error ? (query.error instanceof Error ? query.error.message : "The channels could not load.") : null,
     account,
+    choose: !!data && shown.channels.length === 0,
   };
 }
 

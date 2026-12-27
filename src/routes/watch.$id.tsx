@@ -138,7 +138,7 @@ function Player() {
   const epg = useNowNext(account, ch);
 
   const live = ch?.streamId !== undefined && account !== null;
-  const src = live ? liveStreamUrl(account, ch.streamId as number) : null;
+  const src = live ? (ch.url ?? liveStreamUrl(account, ch.streamId as number)) : null;
   // the provider's own guide if it has one, else the free TV guide
   const nn = live && epg.data?.length ? nowNextOf(epg.data, now) : ch ? getNowNext(ch, now) : null;
 

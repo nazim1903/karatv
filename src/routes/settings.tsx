@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Captions, History, ListVideo } from "lucide-react";
 import { Fact, SettingsCard, StatusPill, settingsButton, settingsInput } from "@/components/settings-card";
 import { useQueryClient } from "@tanstack/react-query";
@@ -7,7 +7,9 @@ import { PhoneLinkCode } from "@/components/phone-link";
 import { SubtitleSettings } from "@/components/subtitles";
 import { normaliseSyncAddress, saveSyncAddress, savedSyncAddress, syncNow, useHistory, useSyncStatus } from "@/lib/history";
 import { checkForUpdate, startUpdate, useUpdate } from "@/lib/update";
-import { accountInfo, parsePlaylistLink, savePlaylistLink, savedPlaylistLink, type AccountInfo } from "@/lib/xtream";
+import { startFresh } from "@/lib/first-run";
+import { clearGroups } from "@/lib/channels";
+import { accountInfo, connect, savePlaylistLink, savedAccount, savedPlaylistLink, type AccountInfo } from "@/lib/xtream";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({
@@ -30,13 +32,15 @@ function fmtDate(t: number) {
 }
 
 /** Never show the password: "http://host/get.php?username=ab…&password=••••" */
-function masked(link: string) {
-  const a = parsePlaylistLink(link);
+function masked() {
+  const a = savedAccount();
+  if (a?.m3u) return `${a.base} · M3U playlist`;
   return a ? `${a.base} · user ${a.username.slice(0, 2)}${"•".repeat(Math.max(0, a.username.length - 2))}` : "";
 }
 
 function Settings() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [current, setCurrent] = useState("");
   const [playlist, setPlaylist] = useState("");
   const [editing, setEditing] = useState(false);
@@ -46,7 +50,7 @@ function Settings() {
     const saved = savedPlaylistLink();
     setCurrent(saved);
     setEditing(saved === "");
-    const account = parsePlaylistLink(saved);
+    const account = savedAccount();
     if (account) {
       setCheck({ state: "checking" });
       accountInfo(account)
@@ -56,20 +60,23 @@ function Settings() {
   }, []);
 
   const save = async (link = playlist) => {
-    const account = parsePlaylistLink(link);
-    if (!account) {
-      setCheck({ state: "error", message: "That doesn't look like a playlist link. It should contain username= and password=." });
-      return;
-    }
     setCheck({ state: "checking" });
     try {
-      const info = await accountInfo(account);
-      savePlaylistLink(link.trim());
+      const before = savedAccount();
+      const { account, info } = await connect(link);
+      // another provider: its groups have to be chosen (the same login on a new address keeps them)
+      const other = !before || !before.m3u !== !account.m3u || (account.m3u ? before.base !== account.base : before.username !== account.username);
+      if (other) {
+        startFresh();
+        clearGroups();
+      }
+      savePlaylistLink(link.trim(), !!account.m3u);
       setCurrent(link.trim());
       setPlaylist("");
       setEditing(false);
       setCheck({ state: "ok", info });
-      await queryClient.invalidateQueries({ queryKey: ["live-channels"] });
+      queryClient.removeQueries();
+      if (other) void navigate({ to: "/groups" });
     } catch (e) {
       setCheck({ state: "error", message: e instanceof Error ? e.message : "Could not reach the provider." });
     }
@@ -102,9 +109,10 @@ function Settings() {
           {current && !editing ? (
             <>
               <div>
-                <Fact label="Provider">{masked(current)}</Fact>
+                <Fact label="Provider">{masked()}</Fact>
                 {check.state === "ok" && check.info.expires && <Fact label="Subscription">until {fmtDate(check.info.expires)}</Fact>}
-                {check.state === "ok" && (
+                {check.state === "ok" && check.info.titles !== undefined && <Fact label="In the playlist">{check.info.titles.toLocaleString("en-GB")} channels and titles</Fact>}
+                {check.state === "ok" && check.info.titles === undefined && (
                   <Fact label="Streams">
                     {check.info.maxConnections === 1 ? "1 at a time" : `${check.info.maxConnections} at a time`}
                     {check.info.activeConnections > 0 ? ` · ${check.info.activeConnections} playing now` : ""}
@@ -128,7 +136,7 @@ function Settings() {
                     Playlist link (M3U / Xtream)
                     <input data-nav data-autofocus className={`${settingsInput} mt-2`} value={playlist} onChange={(e) => setPlaylist(e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Enter") void save(); }}
-                      placeholder="http://provider/get.php?username=…&password=…" inputMode="url" autoComplete="off" spellCheck={false} />
+                      placeholder="http://…" inputMode="url" autoComplete="off" spellCheck={false} />
                   </label>
                   {check.state === "error" && <p className="mt-3 text-lg text-red-300">{check.message}</p>}
                   <div className="mt-5 flex flex-wrap gap-3">

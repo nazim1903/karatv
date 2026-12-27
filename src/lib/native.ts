@@ -6,7 +6,7 @@ import { saveWatched, type Watched } from "./history";
  * (in the Windows app: mpv) — MKV, HEVC, 4K, the subtitles and audio languages inside the file.
  * These are the links to it.
  */
-type Bridge = { isApp(): boolean; desktop?(): boolean; play(json: string): void; request?(id: string, json: string): void; exit?(): void };
+type Bridge = { isApp(): boolean; desktop?(): boolean; play(json: string): void; openStreams?(on: boolean): void; exit?(): void };
 type Meta = Omit<Watched, "key" | "pos" | "dur" | "at" | "done" | "upNext" | "gone" | "marked">;
 type Done = { key: string; pos: number; dur: number; action: "back" | "ended" | "next" | "progress" | "restore"; meta?: Meta };
 
@@ -71,6 +71,9 @@ export function installNativeResults(): void {
     return true;
   };
 }
+
+/** Lets the page read streams from servers that only expect a TV player (while a channel is on). */
+export const openStreams = (on: boolean) => bridge()?.openStreams?.(on);
 
 /** Close the app (only inside the Fire Stick / Android app). */
 export const exitApp = () => bridge()?.exit?.();

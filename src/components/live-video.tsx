@@ -1,4 +1,4 @@
-import { isNativeApp, isTvApp } from "@/lib/native";
+import { isNativeApp, isTvApp, openStreams } from "@/lib/native";
 import { isApple } from "@/lib/apple";
 import { useEffect, useRef, useState } from "react";
 
@@ -9,6 +9,9 @@ import { useEffect, useRef, useState } from "react";
  * before the next one opens, and a channel only starts once zapping has paused for a moment
  * (pressing ▲ five times opens one stream, not five).
  */
+
+/** Channels in plain playlists are HLS (.m3u8) or a bare MPEG-TS stream; an address may not say which. */
+const looksHls = (url: string) => /m3u8/i.test(url);
 
 /** How the picture fills the screen. */
 export const ASPECTS = ["fit", "fill", "stretch", "16:9", "4:3"] as const;
@@ -128,6 +131,9 @@ export function LiveVideo({
     if (!el) return;
     let cancelled = false;
     let hls: import("hls.js").default | null = null;
+    let ts: import("mpegts.js").default.Player | null = null;
+    // the app lets the page read streams from any server while a channel is on
+    openStreams(true);
     report.current(reconnects.current > 0 ? { kind: "starting", again: true } : { kind: "starting" });
     const onPlaying = () => {
       reconnects.current = 0;
@@ -148,7 +154,58 @@ export function LiveVideo({
     };
     el.addEventListener("error", onError);
 
-    const timer = window.setTimeout(async () => {
+    /** The stream stopped: open it again a few times before saying so. */
+    const failed = (code: number | undefined, details: string) => {
+      if (reconnects.current < RECONNECTS && code !== 404) {
+        reconnects.current += 1;
+        report.current({ kind: "starting", again: true });
+        retryTimer = setTimeout(() => setAttempt((n) => n + 1), 2000 * reconnects.current);
+        return;
+      }
+      report.current({ kind: "error", message: explain(details, code) });
+    };
+    const startPlaying = () => {
+      el.volume = sound.current.volume;
+      el.muted = sound.current.muted;
+      el.play().catch((e: unknown) => {
+        // browsers may block sound until a key is pressed: start muted rather than not at all
+        // (only for that refusal: a start cut short by a reload is not a reason to mute)
+        if (cancelled) return;
+        if (!soundBlocked(e)) {
+          void el.play().catch(() => undefined);
+          return;
+        }
+        el.muted = true;
+        forcedMute.current?.();
+        void el.play().catch(() => undefined);
+      });
+    };
+
+    const playTs = async () => {
+      const { default: mpegts } = await import("mpegts.js");
+      if (cancelled) return;
+      if (!mpegts.isSupported()) return void playHls();
+      mpegts.LoggingControl.enableAll = false;
+      ts = mpegts.createPlayer({ type: "mpegts", isLive: true, url: src }, { liveBufferLatencyChasing: false, autoCleanupSourceBuffer: true });
+      const stopped = (detail: string, code?: number) => {
+        if (cancelled || !ts) return;
+        const broken = ts;
+        ts = null;
+        setTimeout(() => broken.destroy(), 0); // not while it is still reporting
+        // the server answered, but not with a bare stream: it may be a list of pieces
+        const refused = detail === mpegts.ErrorDetails.NETWORK_STATUS_CODE_INVALID;
+        if (!refused && el.readyState === 0 && !/\.ts(\?|$)/i.test(src)) return void playHls();
+        failed(code, detail);
+      };
+      ts.on(mpegts.Events.ERROR, (_type: string, detail: string, info?: { code?: number }) => stopped(detail, info?.code));
+      // a live stream has no end: a short answer is a list, a long one was cut off
+      ts.on(mpegts.Events.LOADING_COMPLETE, () => stopped("ended"));
+      ts.attachMediaElement(el);
+      ts.load();
+      startPlaying();
+    };
+
+    const playHls = async () => {
       const { default: Hls } = await import("hls.js");
       if (cancelled) return;
       // an iPhone / iPad / Mac: Safari plays live TV best by itself (and needs nothing from the
@@ -173,13 +230,7 @@ export function LiveVideo({
           hls?.destroy();
           hls = null;
           // the stream dropped: close it and open it again (a few times) before giving up
-          if (reconnects.current < RECONNECTS && data.response?.code !== 404) {
-            reconnects.current += 1;
-            report.current({ kind: "starting", again: true });
-            retryTimer = setTimeout(() => setAttempt((n) => n + 1), 2000 * reconnects.current);
-            return;
-          }
-          report.current({ kind: "error", message: explain(String(data.details), data.response?.code) });
+          failed(data.response?.code, String(data.details));
         });
         hls.loadSource(src);
         hls.attachMedia(el);
@@ -189,21 +240,10 @@ export function LiveVideo({
         report.current({ kind: "error", message: "This device cannot play the stream." });
         return;
       }
-      el.volume = sound.current.volume;
-      el.muted = sound.current.muted;
-      el.play().catch((e: unknown) => {
-        // browsers may block sound until a key is pressed: start muted rather than not at all
-        // (only for that refusal: a start cut short by a reload is not a reason to mute)
-        if (cancelled) return;
-        if (!soundBlocked(e)) {
-          void el.play().catch(() => undefined);
-          return;
-        }
-        el.muted = true;
-        forcedMute.current?.();
-        void el.play().catch(() => undefined);
-      });
-    }, ZAP_DELAY_MS);
+      startPlaying();
+    };
+
+    const timer = window.setTimeout(() => void (looksHls(src) || isApple() ? playHls() : playTs()), ZAP_DELAY_MS);
 
     return () => {
       cancelled = true;
@@ -213,6 +253,8 @@ export function LiveVideo({
       el.removeEventListener("error", onError);
       // close the stream for real, so the one allowed connection is free for the next channel
       hls?.destroy();
+      ts?.destroy();
+      openStreams(false);
       el.pause();
       el.removeAttribute("src");
       el.load();

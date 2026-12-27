@@ -33,8 +33,9 @@
     e.preventDefault();
     // a whole message may be pasted: pick the playlist link out of it
     var links = box.value.match(/https?:\/\/\S+/gi) || [];
-    var link = links.filter(function (l) { return /[?&]username=[^&]/.test(l) && /[?&]password=[^&]/.test(l); })[0];
-    if (!link) { msg.textContent = "That isn't a full playlist link. It should contain username= and password=."; return; }
+    var link = links.filter(function (l) { return /[?&]username=[^&]/.test(l) && /[?&]password=[^&]/.test(l); })[0] ||
+      links.filter(function (l) { return /m3u/i.test(l); })[0] || links[0];
+    if (!link) { msg.textContent = "There is no link in that text. It should start with http:// or https://"; return; }
     btn.disabled = true;
     msg.textContent = "Sending…";
     fetch(location.href, { method: "POST", body: link }).then(function (r) {

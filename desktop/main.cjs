@@ -23,7 +23,6 @@ const DATA = app.getPath("userData");
 const GUIDE_DIR = path.join(DATA, "guide");
 const PENDING = path.join(DATA, "player-pending.json");
 const SETTINGS = path.join(DATA, "window.json");
-const GUIDE_HOSTS = new Set(["epgshare01.online", "iptv-epg.org"]);
 
 protocol.registerSchemesAsPrivileged([
   { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
@@ -90,53 +89,52 @@ function call(fn, ...args) {
 /** Only the app's own page may use the bridge. */
 const fromApp = (e) => !!e.senderFrame && e.senderFrame.url.startsWith(ORIGIN + "/");
 
-// --- requests made by the app (Real-Debrid sends no CORS answer for the page) --------------
-ipcMain.on("karatv:request", async (e, id, json) => {
+// --- playlists and TV guide files (downloaded, unpacked, served at /__guide/) ---------------
+ipcMain.on("karatv:download", async (e, id, url, maxAgeMin) => {
   if (!fromApp(e)) return;
-  let result;
-  try {
-    const req = JSON.parse(json);
-    const u = new URL(req.url);
-    if (u.protocol !== "https:" || !(u.hostname === "real-debrid.com" || u.hostname.endsWith(".real-debrid.com"))) throw new Error("not allowed");
-    const res = await fetch(u, {
-      method: req.method ?? "GET",
-      headers: req.headers ?? {},
-      ...(req.body !== undefined ? { body: req.body } : {}),
-      signal: AbortSignal.timeout(30_000),
-    });
-    result = { status: res.status, body: await res.text() };
-  } catch (err) {
-    result = { error: String(err?.message ?? "request failed") };
-  }
-  call("__karatvHttp", id, result);
-});
-
-// --- TV guide files (downloaded at most every 12 hours, unpacked, served at /__guide/) ----
-ipcMain.on("karatv:guide", async (e, id, url) => {
-  if (!fromApp(e)) return;
-  const name = crypto.createHash("sha1").update(url).digest("hex").slice(0, 16) + ".xml";
+  const name = crypto.createHash("sha1").update(url).digest("hex") + ".xml";
   const file = path.join(GUIDE_DIR, name);
+  const part = `${file}.${id}.part`;
   let result;
   try {
     const u = new URL(url);
-    if (u.protocol !== "https:" || !GUIDE_HOSTS.has(u.hostname)) throw new Error("not allowed");
-    const fresh = fs.existsSync(file) && Date.now() - fs.statSync(file).mtimeMs < 12 * 3600_000;
+    if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("not a web address");
+    const fresh = fs.existsSync(file) && Date.now() - fs.statSync(file).mtimeMs < maxAgeMin * 60_000;
     if (!fresh) {
       const res = await fetch(u, { signal: AbortSignal.timeout(120_000) });
       if (!res.ok) throw new Error(`status ${res.status}`);
       let buf = Buffer.from(await res.arrayBuffer());
       if (buf[0] === 0x1f && buf[1] === 0x8b) buf = zlib.gunzipSync(buf);
       await fs.promises.mkdir(GUIDE_DIR, { recursive: true });
-      await fs.promises.writeFile(file + ".part", buf);
-      await fs.promises.rename(file + ".part", file);
+      // files not used for a week
+      for (const f of await fs.promises.readdir(GUIDE_DIR)) {
+        const old = path.join(GUIDE_DIR, f);
+        if (Date.now() - fs.statSync(old).mtimeMs > 7 * 24 * 3600_000) await fs.promises.rm(old, { force: true });
+      }
+      await fs.promises.writeFile(part, buf);
+      await fs.promises.rename(part, file);
     }
     result = { path: `/__guide/${name}` };
   } catch (err) {
-    // offline or the site is down: the last copy is better than nothing
-    result = fs.existsSync(file) ? { path: `/__guide/${name}` } : { error: String(err?.message ?? "guide failed") };
+    // offline or the site is down: the last copy is better than nothing (not when checking a link)
+    result = maxAgeMin > 0 && fs.existsSync(file) ? { path: `/__guide/${name}` } : { error: String(err?.message ?? "download failed") };
   }
   call("__karatvGuide", id, result);
 });
+
+// A web page may only read a stream when its server says so, and most TV servers don't (they expect
+// a TV player). While a channel is on, the app adds that permission.
+let streams = false;
+ipcMain.on("karatv:streams", (e, on) => {
+  if (fromApp(e)) streams = on === true;
+});
+function allowStreams(session) {
+  session.webRequest.onHeadersReceived((d, cb) => {
+    if (!streams || d.resourceType !== "xhr" || !/^https?:/.test(d.url)) return cb({});
+    const h = Object.fromEntries(Object.entries(d.responseHeaders ?? {}).filter(([k]) => k.toLowerCase() !== "access-control-allow-origin"));
+    cb({ responseHeaders: { ...h, "Access-Control-Allow-Origin": ["*"] } });
+  });
+}
 
 ipcMain.on("karatv:exit", (e) => {
   if (fromApp(e)) app.quit();
@@ -170,12 +168,15 @@ ipcMain.on("karatv:update", async (e) => {
 
 // --- films and episodes: mpv ---------------------------------------------------------------
 /** ISO codes as they appear in files (subtitle settings use 3-letter codes). */
-const LANG_ALIASES = {
-  ron: ["ron", "rum", "ro"], rum: ["ron", "rum", "ro"], tur: ["tur", "tr"], eng: ["eng", "en"], deu: ["deu", "ger", "de"],
-  ger: ["deu", "ger", "de"], fra: ["fra", "fre", "fr"], fre: ["fra", "fre", "fr"], spa: ["spa", "es"], ita: ["ita", "it"],
-  nld: ["nld", "dut", "nl"], dut: ["nld", "dut", "nl"], por: ["por", "pt"], ara: ["ara", "ar"], rus: ["rus", "ru"],
-};
-const aliases = (lang) => LANG_ALIASES[lang] ?? [lang];
+const LANG_ALIASES = [
+  ["ron", "rum", "ro"], ["tur", "tr"], ["eng", "en"], ["deu", "ger", "de"], ["fra", "fre", "fr"], ["spa", "es"], ["ita", "it"],
+  ["nld", "dut", "nl"], ["por", "pt"], ["pob", "pt-br"], ["ara", "ar"], ["rus", "ru"], ["ces", "cze", "cs"], ["ell", "gre", "el"],
+  ["sqi", "alb", "sq"], ["fas", "per", "fa"], ["zho", "chi", "zh"], ["slk", "slo", "sk"], ["slv", "sl"], ["srp", "scc", "sr"],
+  ["hrv", "hr"], ["bos", "bs"], ["bul", "bg"], ["pol", "pl"], ["swe", "sv"], ["nor", "nob", "no"], ["dan", "da"], ["fin", "fi"],
+  ["hun", "hu"], ["heb", "he"], ["ukr", "uk"], ["aze", "az"], ["kur", "ku"], ["jpn", "ja"], ["kor", "ko"], ["vie", "vi"],
+  ["tha", "th"], ["ind", "id"], ["hin", "hi"],
+];
+const aliases = (lang) => LANG_ALIASES.find((l) => l.includes(lang)) ?? [lang];
 
 let player = null; // { proc, sock, req, pos, dur, action, saver }
 
@@ -397,6 +398,7 @@ function createWindow() {
     e.preventDefault();
     if (/^https?:\/\//i.test(url)) shell.openExternal(url);
   });
+  allowStreams(win.webContents.session);
   win.webContents.session.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === "fullscreen"));
 
   // F11 full screen (remembered); the mouse's back button is Back

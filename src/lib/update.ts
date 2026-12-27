@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { downloadText } from "./download";
 
 /**
  * New versions of the Fire Stick / Android and Windows apps, from the GitHub releases page. The
@@ -6,7 +7,19 @@ import { useSyncExternalStore } from "react";
  * version of its own (the server always has the newest screens), so nothing shows there.
  */
 const LATEST = (import.meta.env["VITE_UPDATE_API"] as string | undefined) || "https://api.github.com/repos/nazim1903/karatv/releases/latest";
+/** A small file in every release with its version. GitHub's API allows only 60 questions an hour per home. */
+const VERSION_FILE = "https://github.com/nazim1903/karatv/releases/latest/download/latest.yml";
 const EVERY = 6 * 3600_000;
+
+async function newestVersion(): Promise<string> {
+  if (!import.meta.env["VITE_UPDATE_API"]) {
+    const v = await downloadText(VERSION_FILE, 0).then((t) => /^version:\s*["']?([\d.]+)/m.exec(t)?.[1], () => undefined);
+    if (v) return v;
+  }
+  const res = await fetch(LATEST, { cache: "no-store" });
+  if (!res.ok) throw new Error(`status ${res.status}`);
+  return String(((await res.json()) as { tag_name?: string }).tag_name ?? "");
+}
 
 type UpdateBridge = { version?(): string; update?(): void };
 type FromApp = { state: "downloading"; pct: number } | { state: "installing" | "permission" | "cancelled" } | { state: "error"; message?: string };
@@ -45,9 +58,7 @@ export async function checkForUpdate(): Promise<void> {
   if (!now.version || busy()) return;
   set({ state: "checking" });
   try {
-    const res = await fetch(LATEST, { cache: "no-store" });
-    if (!res.ok) throw new Error(`status ${res.status}`);
-    const tag = String(((await res.json()) as { tag_name?: string }).tag_name ?? "");
+    const tag = await newestVersion();
     const latest = isNewer(tag, now.version) ? tag.replace(/^v/i, "") : null;
     set({ latest, state: latest ? "idle" : "current" });
   } catch {

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { hashId, loadM3u, type M3uItem } from "./m3u";
 import type { Account } from "./xtream";
 
 /**
@@ -113,7 +114,26 @@ const tmdbOf = (v: unknown) => (/^[1-9]\d*$/.test(str(v)) ? str(v) : null);
 /** "Alone (2020)" -> "Alone" (the year shows separately) */
 export const cleanTitle = (name: string) => name.replace(/\s*\(\d{4}\)\s*$/, "").trim();
 
+// --- plain M3U playlists: the same lists, made from the entries of the file -------------------
+
+const m3uItems = async (a: Account, kind: VodKind) =>
+  (await loadM3u(a.m3u as string)).items.filter((i) => i.kind === (kind === "films" ? "film" : "episode"));
+const showId = (i: M3uItem) => String(hashId(`${i.group}|${i.show?.toLowerCase()}`));
+
+async function m3uTitles(a: Account, kind: VodKind, group?: string): Promise<(FilmItem | SeriesItem)[]> {
+  const items = (await m3uItems(a, kind)).filter((i) => group === undefined || i.group === group);
+  const base = (i: M3uItem) => ({ poster: i.logo, rating: null, added: 0, categoryId: i.group });
+  if (kind === "films") return items.map((i) => ({ ...base(i), kind: "film", id: String(i.id), name: i.name, year: yearOf(i.name), ext: i.ext }));
+  const shows = new Map<string, SeriesItem>();
+  for (const i of items) {
+    const id = showId(i);
+    if (!shows.has(id)) shows.set(id, { ...base(i), kind: "series", id, name: i.show ?? i.name, year: yearOf(i.show ?? ""), plot: "", genre: "" });
+  }
+  return [...shows.values()];
+}
+
 export async function categories(a: Account, kind: VodKind): Promise<Category[]> {
+  if (a.m3u) return [...new Set((await m3uItems(a, kind)).map((i) => i.group))].map((g) => ({ id: g, name: g }));
   const list = await getJson<{ category_id: string; category_name: string }[]>(
     api(a, kind === "films" ? "get_vod_categories" : "get_series_categories"),
   );
@@ -153,6 +173,7 @@ function toSeries(v: Record<string, unknown>): SeriesItem {
 
 /** One category, newest first. */
 export async function titlesIn(a: Account, kind: VodKind, categoryId: string): Promise<(FilmItem | SeriesItem)[]> {
+  if (a.m3u) return m3uTitles(a, kind, categoryId);
   const list = await getJson<Record<string, unknown>[]>(
     api(a, kind === "films" ? "get_vod_streams" : "get_series", { category_id: categoryId }),
   );
@@ -164,11 +185,20 @@ export async function titlesIn(a: Account, kind: VodKind, categoryId: string): P
 
 /** Everything (for search): several MB, so only fetched when searching. */
 export async function allTitles(a: Account, kind: VodKind): Promise<(FilmItem | SeriesItem)[]> {
+  if (a.m3u) return m3uTitles(a, kind);
   const list = await getJson<Record<string, unknown>[]>(api(a, kind === "films" ? "get_vod_streams" : "get_series"), 120_000);
   return (Array.isArray(list) ? list : []).map((v) => (kind === "films" ? toFilm(v) : toSeries(v))).filter((t) => t.id && t.name);
 }
 
 export async function filmInfo(a: Account, id: string): Promise<FilmInfo> {
+  if (a.m3u) {
+    const f = (await m3uItems(a, "films")).find((i) => String(i.id) === id);
+    if (!f) throw new Error("This film is no longer in the playlist.");
+    return {
+      name: f.name, poster: f.logo, backdrop: null, plot: "", genre: "", cast: "", director: "", year: yearOf(f.name),
+      durationMin: null, rating: null, ext: f.ext, tmdb: null, otherName: "",
+    };
+  }
   const d = await getJson<{ info?: Record<string, unknown>; movie_data?: Record<string, unknown> }>(api(a, "get_vod_info", { vod_id: id }));
   const i = d.info ?? {};
   const m = d.movie_data ?? {};
@@ -192,6 +222,20 @@ export async function filmInfo(a: Account, id: string): Promise<FilmInfo> {
 }
 
 export async function seriesInfo(a: Account, id: string): Promise<SeriesInfo> {
+  if (a.m3u) {
+    const eps = (await m3uItems(a, "series")).filter((i) => showId(i) === id);
+    const one = eps[0];
+    if (!one) throw new Error("This series is no longer in the playlist.");
+    const episodes = eps
+      .map((i): Episode => ({
+        id: String(i.id), season: i.season ?? 1, number: i.episode ?? 0, title: i.name, plot: "", durationMin: null, still: null, ext: i.ext,
+      }))
+      .sort((x, y) => x.season - y.season || x.number - y.number);
+    return {
+      name: one.show ?? one.name, poster: one.logo, backdrop: null, plot: "", genre: "", cast: "", year: yearOf(one.show ?? ""),
+      rating: null, tmdb: null, seasons: [...new Set(episodes.map((e) => e.season))], episodes,
+    };
+  }
   const d = await getJson<{ info?: Record<string, unknown>; episodes?: Record<string, unknown[]> | unknown[][] }>(
     api(a, "get_series_info", { series_id: id }),
   );
@@ -232,7 +276,20 @@ export async function seriesInfo(a: Account, id: string): Promise<SeriesInfo> {
   };
 }
 
-export function vodUrl(a: Account, kind: "film" | "episode", id: string, ext: string) {
+/** The address of a film or episode; null until it is known (a plain playlist has to be read first). */
+export function useVodUrl(a: Account | null, kind: "film" | "episode", id: string, ext: string): { src: string | null; missing: boolean } {
+  const q = useQuery({
+    queryKey: ["m3u-address", a?.m3u, id],
+    enabled: !!a?.m3u,
+    queryFn: async () => (await loadM3u(a?.m3u as string)).items.find((i) => String(i.id) === id)?.url ?? null,
+    staleTime: HOUR,
+  });
+  if (!a) return { src: null, missing: false };
+  if (a.m3u) return { src: q.data ?? null, missing: q.isError || q.data === null };
+  return { src: vodUrl(a, kind, id, ext), missing: false };
+}
+
+function vodUrl(a: Account, kind: "film" | "episode", id: string, ext: string) {
   const u = encodeURIComponent(a.username);
   const p = encodeURIComponent(a.password);
   return `${a.base}/${kind === "film" ? "movie" : "series"}/${u}/${p}/${id}.${ext}`;

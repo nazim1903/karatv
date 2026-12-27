@@ -35,7 +35,7 @@ export async function findImdb(t: Pick<TitleRef, "type" | "name" | "year" | "tmd
       if (full.meta?.moviedb_id && String(full.meta.moviedb_id) === t.tmdb) return m.id;
     }
   }
-  const norm = (s: string) => s.toLocaleLowerCase("tr").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const norm = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/ı/g, "i").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const exact = close.find((m) => names.some((n) => norm(n) === norm(m.name)));
   return (exact ?? close[0] ?? null)?.id ?? null;
 }

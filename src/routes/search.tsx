@@ -21,7 +21,9 @@ export const Route = createFileRoute("/search")({
   component: Search,
 });
 
-// Turkish letters too, so "Çocuk" or "Şov" can be typed
+/** Capitals and accents don't matter in a search, in any language. */
+const fold = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/ı/g, "i");
+
 function Search() {
   const [q, setQ] = useState("");
   const now = useNow();
@@ -35,8 +37,8 @@ function Search() {
   const seriesCats = useCategories(account, "series");
   const filmOn = chosenGroupIds(filmCats.data ?? [], useGroupChoice("films"), "films");
   const seriesOn = chosenGroupIds(seriesCats.data ?? [], useGroupChoice("series"), "series");
-  const term = q.trim().toLocaleLowerCase("tr");
-  const has = (s: string | undefined) => (s ?? "").toLocaleLowerCase("tr").includes(term);
+  const term = fold(q.trim());
+  const has = (s: string | undefined) => fold(s ?? "").includes(term);
   const chans = term ? channels.filter((c) => has(c.name) || has(getNowNext(c, now).now?.title)).slice(0, 60) : [];
   const titles = term && !live ? TITLES.filter((t) => t.title.toLowerCase().includes(term) || t.genre.toLowerCase().includes(term)) : [];
   const vod: (FilmItem | SeriesItem)[] = searching

@@ -20,12 +20,11 @@ export const Route = createFileRoute("/groups")({
   component: Groups,
 });
 
-/** Groups by country, Türkiye first, then in the provider's order. */
+/** Groups by country, in the provider's order. */
 function byCountry(groups: GroupInfo[]): [string, GroupInfo[]][] {
   const map = new Map<string, GroupInfo[]>();
   for (const g of groups) map.set(g.country, [...(map.get(g.country) ?? []), g]);
-  const rank = (c: string) => (c === "TR" ? 0 : c === "Other" ? 1 : 2);
-  return [...map.entries()].sort(([a], [b]) => rank(a) - rank(b));
+  return [...map.entries()];
 }
 
 const KIND_LABELS: Record<GroupKind, string> = { live: "Live TV", films: "Films", series: "Series" };
@@ -85,10 +84,21 @@ function Groups() {
       <p className="mt-4 mb-10 text-3xl text-muted-foreground">
         {loading
           ? "Loading the groups from your provider…"
+          : kind === "live" && on.size === 0
+            ? "Choose the groups you want to see. You can change this any time in Settings."
           : kind === "live"
             ? `${on.size} of ${groups.length} groups on · ${shownChannels.toLocaleString("en-GB")} channels shown. Changes apply straight away.`
             : `${on.size} of ${groups.length} ${KIND_LABELS[kind].toLowerCase()} groups on. Changes apply straight away.`}
       </p>
+      {groups.length > 1 && (
+        <div className="-mt-4 mb-10 flex flex-wrap gap-4">
+          {kind === "live" && on.size > 0 && (
+            <Link to="/channels" data-nav className={cn(button, "bg-primary text-primary-foreground")}>Done · show my channels</Link>
+          )}
+          <button data-nav onClick={() => set(groups.map((g) => g.id), true)} className={cn(button, "bg-secondary")}>Turn everything on</button>
+          <button data-nav onClick={() => set(groups.map((g) => g.id), false)} className={cn(button, "bg-secondary")}>Turn everything off</button>
+        </div>
+      )}
 
       {byCountry(groups).map(([country, list]) => {
         const allOn = list.every((g) => on.has(g.id));
@@ -100,7 +110,7 @@ function Groups() {
               <h2 className="text-4xl font-black">
                 {COUNTRY_NAMES[country] ?? country}
                 <span className="ml-4 text-2xl font-semibold text-muted-foreground">
-                  {list.length} {list.length === 1 ? "group" : "groups"}{kind === "live" ? ` · ${channels} channels` : ""}
+                  {list.length} {list.length === 1 ? "group" : "groups"}{kind === "live" ? ` · ${channels} ${channels === 1 ? "channel" : "channels"}` : ""}
                 </span>
               </h2>
               <div className="ml-auto flex gap-4">
@@ -127,7 +137,7 @@ function Groups() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-2xl font-bold">{g.label.replace(/^[A-Z]{2,4} · /, "")}</span>
-                      {g.count >= 0 && <span className="block text-xl opacity-70">{g.count} channels</span>}
+                      {g.count >= 0 && <span className="block text-xl opacity-70">{g.count} {g.count === 1 ? "channel" : "channels"}</span>}
                     </span>
                   </button>
                 );

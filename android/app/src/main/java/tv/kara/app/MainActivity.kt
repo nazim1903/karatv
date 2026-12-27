@@ -27,6 +27,7 @@ class MainActivity : Activity() {
     private lateinit var loader: WebViewAssetLoader
     private lateinit var updater: Updater
     private lateinit var phoneLink: PhoneLink
+    @Volatile private var streams = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,7 +58,8 @@ class MainActivity : Activity() {
             addJavascriptInterface(Bridge(), "KaraTVNative")
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                    loader.shouldInterceptRequest(request.url)
+                    if (request.url.host != HOST) (if (streams) Streams.answer(request) else null)
+                    else loader.shouldInterceptRequest(request.url)
 
                 // links to other sites stay out of the app
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
@@ -201,78 +203,44 @@ class MainActivity : Activity() {
             runOnUiThread { finish() }
         }
 
-        /**
-         * A web request made by the app instead of the page: Real-Debrid refuses requests from the
-         * app's built-in browser (no CORS answer for its address), so the page asks here.
-         * {url, method, headers:{}, body?} → window.__karatvHttp(id, {status, body} | {error})
-         */
-        @JavascriptInterface fun request(id: String, json: String) {
-            Thread {
-                val result = JSONObject()
-                try {
-                    val req = JSONObject(json)
-                    val url = java.net.URL(req.getString("url"))
-                    if (url.protocol != "https" || !(url.host == "real-debrid.com" || url.host.endsWith(".real-debrid.com"))) {
-                        throw IllegalArgumentException("not allowed")
-                    }
-                    val con = url.openConnection() as java.net.HttpURLConnection
-                    con.requestMethod = req.optString("method", "GET")
-                    con.connectTimeout = 15_000
-                    con.readTimeout = 30_000
-                    req.optJSONObject("headers")?.let { h -> h.keys().forEach { k -> con.setRequestProperty(k, h.getString(k)) } }
-                    if (req.has("body")) {
-                        con.doOutput = true
-                        con.outputStream.use { it.write(req.getString("body").toByteArray()) }
-                    }
-                    val status = con.responseCode
-                    val stream = if (status >= 400) con.errorStream else con.inputStream
-                    result.put("status", status)
-                    result.put("body", stream?.bufferedReader()?.use { it.readText() } ?: "")
-                    con.disconnect()
-                } catch (e: Exception) {
-                    result.put("error", e.message ?: "request failed")
-                }
-                web.post {
-                    web.evaluateJavascript("window.__karatvHttp && window.__karatvHttp(${JSONObject.quote(id)}, $result)", null)
-                }
-            }.start()
+        /** While a channel is on, the page may read streams from any server (see Streams.kt). */
+        @JavascriptInterface fun openStreams(on: Boolean) {
+            streams = on
         }
 
         /**
-         * A TV guide file from one of the free guide sites: downloaded (at most every 12 hours),
-         * unpacked and kept in the app's cache; the page reads it from /__guide/<file>.
+         * A playlist or a TV guide file: downloaded (again after maxAgeMin minutes), unpacked and
+         * kept in the app's cache; the page reads it from /__guide/<file>.
          * → window.__karatvGuide(id, {path} | {error})
          */
-        @JavascriptInterface fun guide(id: String, url: String) {
+        @JavascriptInterface fun download(id: String, url: String, maxAgeMin: Int) {
             Thread {
                 val result = JSONObject()
                 val dir = java.io.File(cacheDir, "guide").apply { mkdirs() }
-                val name = Integer.toHexString(url.hashCode()) + ".xml"
+                val name = java.security.MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) } + ".xml"
                 val file = java.io.File(dir, name)
+                val part = java.io.File(dir, "$name.$id.part")
                 try {
-                    val u = java.net.URL(url)
-                    if (u.protocol != "https" || u.host !in GUIDE_HOSTS) throw IllegalArgumentException("not allowed")
-                    if (!file.exists() || System.currentTimeMillis() - file.lastModified() > 12 * 3600_000L) {
-                        val con = u.openConnection() as java.net.HttpURLConnection
-                        con.connectTimeout = 15_000
-                        con.readTimeout = 60_000
-                        con.instanceFollowRedirects = true
+                    if (!file.exists() || System.currentTimeMillis() - file.lastModified() > maxAgeMin * 60_000L) {
+                        // files of guides and playlists not used for a week
+                        dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 7 * 24 * 3600_000L }?.forEach { it.delete() }
+                        val con = Streams.open(url)
                         if (con.responseCode != 200) throw IOException("status ${con.responseCode}")
                         val raw = java.io.BufferedInputStream(con.inputStream)
                         raw.mark(4)
                         val gz = raw.read() == 0x1f && raw.read() == 0x8b
                         raw.reset()
                         val input = if (gz) java.util.zip.GZIPInputStream(raw) else raw
-                        val part = java.io.File(dir, "$name.part")
                         input.use { i -> part.outputStream().use { o -> i.copyTo(o) } }
                         con.disconnect()
                         file.delete()
-                        if (!part.renameTo(file)) throw IOException("could not keep the guide")
+                        if (!part.renameTo(file)) throw IOException("could not keep the file")
                     }
                     result.put("path", "/__guide/$name")
                 } catch (e: Exception) {
-                    // offline or the site is down: the last copy is better than nothing
-                    if (file.exists()) result.put("path", "/__guide/$name") else result.put("error", e.message ?: "guide failed")
+                    part.delete()
+                    // offline or the site is down: the last copy is better than nothing (not when checking a link)
+                    if (maxAgeMin > 0 && file.exists()) result.put("path", "/__guide/$name") else result.put("error", e.message ?: "download failed")
                 }
                 web.post {
                     web.evaluateJavascript("window.__karatvGuide && window.__karatvGuide(${JSONObject.quote(id)}, $result)", null)
@@ -326,7 +294,6 @@ class MainActivity : Activity() {
 
     companion object {
         const val HOST = "appassets.androidplatform.net"
-        private val GUIDE_HOSTS = setOf("epgshare01.online", "iptv-epg.org")
         private const val PLAY = 7
     }
 }

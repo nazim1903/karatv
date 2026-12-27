@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useTouchScreen } from "@/components/tv";
 
-const KEYS = "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ1234567890".split("");
+const KEYS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890".split("");
 
 /**
  * The on-screen keyboard for the remote, with the typed text above it. A real keyboard works
@@ -16,7 +16,6 @@ export function Keyboard({ value, onChange, placeholder = "Type a name…" }: { 
       if (t?.tagName === "INPUT" || t?.tagName === "TEXTAREA") return;
       if (e.key.length === 1 && /[\p{L}\p{N} ]/u.test(e.key)) {
         e.preventDefault();
-        // as typed: Turkish capitals would turn "i" into "İ" and break searches for English titles
         onChange(value + e.key);
       } else if (e.key === "Backspace" && value) {
         // only while there's text

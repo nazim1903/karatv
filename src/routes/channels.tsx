@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { ChooseGroups } from "@/components/choose-groups";
 import { useEffect, useState } from "react";
 import { CategoryColumn, ChannelLogo, Progress, useTouchScreen } from "@/components/tv";
 import { fmtTime, getNowNext } from "@/lib/data";
@@ -29,7 +30,7 @@ export const Route = createFileRoute("/channels")({
 function Channels() {
   const touch = useTouchScreen();
   const { group: initial, ch: cameFrom } = Route.useSearch();
-  const { channels, groups, source, loading, error } = useChannels();
+  const { channels, groups, source, loading, error, choose } = useChannels();
   const favIds = useFavourites();
   const favs = favIds.map((id) => channels.find((c) => c.id === id)).filter((c) => c !== undefined);
   // real lists are long (hundreds of channels): no "All", start on the first group
@@ -87,6 +88,7 @@ function Channels() {
     };
   }, [channels]);
 
+  if (choose) return <ChooseGroups />;
   return (
     <div className="relative flex h-screen portrait:h-full portrait:flex-col">
       <CategoryColumn width="w-80">

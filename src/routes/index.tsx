@@ -1,4 +1,5 @@
 import { useFavourites, useRecent } from "@/lib/live-prefs";
+import { ChooseGroups } from "@/components/choose-groups";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChannelLogo, Poster, Progress, Row, useTouchScreen, VodPoster } from "@/components/tv";
 import { FAVOURITE_IDS, TITLES, getNowNext } from "@/lib/data";
@@ -24,7 +25,7 @@ export const Route = createFileRoute("/")({
 function Home() {
   const now = useNow();
   const touch = useTouchScreen();
-  const { channels, groups, source, account } = useChannels();
+  const { channels, groups, source, account, choose } = useChannels();
   const live = source === "live";
   // sample: the design's picks; real: the first channels of the first group (favourites come later)
   const featured = live ? channels[0] : channels[11];
@@ -58,6 +59,7 @@ function Home() {
 
   return (
     <div className="pb-16">
+      {choose && <ChooseGroups />}
       {featured && (fnn?.now || live) && (
         <section className="relative mx-16 mt-12 mb-4 flex h-[22rem] items-end overflow-hidden rounded-3xl p-12 portrait:mt-5 portrait:h-auto portrait:p-6"
           style={{ background: `linear-gradient(110deg, oklch(0.25 0.06 ${featured.hue}) 30%, oklch(0.5 0.18 ${featured.hue + 20}))` }}>
@@ -75,11 +77,11 @@ function Home() {
 
       {recent.length > 0 && <Row title="Recently watched">{recent.map((c) => channelCard(c, false))}</Row>}
 
-      <Row title={mine.length || !live ? "Favourite channels" : touch ? "Popular channels · hold a channel in Channels to add it to favourites" : "Popular channels · ☰ in Channels adds favourites"}>
+      {!choose && <Row title={mine.length || !live ? "Favourite channels" : touch ? "Popular channels · hold a channel in Channels to add it to favourites" : "Popular channels · ☰ in Channels adds favourites"}>
         {favs.map((c) => channelCard(c, mine.length > 0))}
-      </Row>
+      </Row>}
 
-      <Row title="Categories">
+      {!choose && <Row title="Categories">
         {groups.map((g, i) => (
           <Link key={g} to="/channels" search={{ group: g }} data-nav
             className="tv-focus grid h-36 w-72 shrink-0 place-items-center rounded-2xl text-3xl font-extrabold"
@@ -87,7 +89,7 @@ function Home() {
             {g}
           </Link>
         ))}
-      </Row>
+      </Row>}
 
       {live && newest.length > 0 && (
         <Row title={`New in ${firstFilmCat ? groupLabel(firstFilmCat.name) : "films"}`}>

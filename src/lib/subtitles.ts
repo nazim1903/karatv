@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { setUpBefore } from "./first-run";
 import { findImdb } from "./imdb";
 
 /**
@@ -40,20 +41,23 @@ export const LANG_NAMES: Record<string, string> = {
 };
 export const langName = (l: string) => LANG_NAMES[l] ?? l.toUpperCase();
 
-/** The language subtitles start in until another one (or Off) is chosen in Settings. */
-export const DEFAULT_SUB_LANG = "rum";
+/** Off until a language is chosen in Settings (devices set up before 1.10 keep the one they had). */
+const unchosenLang = () => (setUpBefore() ? "rum" : null);
 
-/** The choices for the default language in Settings (Română first). */
-export const DEFAULT_LANG_CHOICES = ["rum", "tur", "eng", "ger", "fre", "spa", "ita", "dut", "rus", "ara", "per", "alb", "bos"];
+/** The choices in Settings, by name. */
+export const LANG_CHOICES = [
+  "alb", "ara", "aze", "bos", "bul", "chi", "cze", "dan", "dut", "eng", "fin", "fre", "ger", "gre", "heb", "hin", "hrv", "hun", "ind", "ita",
+  "jpn", "kor", "kur", "nor", "per", "pob", "pol", "por", "rum", "rus", "slo", "slv", "spa", "srp", "swe", "tha", "tur", "ukr", "vie",
+].sort((a, b) => (LANG_NAMES[a] ?? a).localeCompare(LANG_NAMES[b] ?? b));
 
 /** The service mixes code styles ("ger" / "deu"): find the code it used for a language. */
 export const sameLang = (langs: string[], want: string | null) => (want ? langs.find((l) => l === want || langName(l) === langName(want)) ?? null : null);
 
-/** The default language, then Turkish, then English, then the rest by name. */
+/** The chosen language first, then the rest by name. */
 export function sortedLangs(files: SubFile[]): string[] {
   const langs = [...new Set(files.map((f) => f.lang))];
-  const want = typeof window === "undefined" ? DEFAULT_SUB_LANG : savedSubPrefs().lang;
-  const rank = (l: string) => (want && langName(l) === langName(want) ? 0 : l === "tur" ? 1 : l === "eng" ? 2 : 3);
+  const want = typeof window === "undefined" ? null : savedSubPrefs().lang;
+  const rank = (l: string) => (want && langName(l) === langName(want) ? 0 : 1);
   return langs.sort((a, b) => rank(a) - rank(b) || langName(a).localeCompare(langName(b)));
 }
 
@@ -127,11 +131,10 @@ const PREFS = "sofatv-subs";
 export function savedSubPrefs(): SubPrefs {
   try {
     const v = JSON.parse(localStorage.getItem(PREFS) ?? "null") as Partial<SubPrefs> | null;
-    // nothing chosen yet → Romanian; "Off" chosen in Settings is kept as null
-    const lang = v && "lang" in v ? (typeof v.lang === "string" ? v.lang : null) : DEFAULT_SUB_LANG;
+    const lang = v && "lang" in v ? (typeof v.lang === "string" ? v.lang : null) : unchosenLang();
     return { lang, size: v?.size === "s" || v?.size === "l" ? v.size : "m" };
   } catch {
-    return { lang: DEFAULT_SUB_LANG, size: "m" };
+    return { lang: null, size: "m" };
   }
 }
 export const saveSubPrefs = (p: SubPrefs) => {
@@ -141,7 +144,7 @@ export const saveSubPrefs = (p: SubPrefs) => {
 
 /** The saved defaults, kept up to date when Settings changes them. */
 export function useSubPrefs(): SubPrefs {
-  const [p, setP] = useState<SubPrefs>({ lang: DEFAULT_SUB_LANG, size: "m" });
+  const [p, setP] = useState<SubPrefs>({ lang: null, size: "m" });
   useEffect(() => {
     const read = () => setP(savedSubPrefs());
     read();

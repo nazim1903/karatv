@@ -4,7 +4,6 @@ import { exitApp, installNativeResults, isNativeApp } from "@/lib/native";
 import { startGuide } from "@/lib/guide";
 import { installUpdates } from "@/lib/update";
 import { installSync } from "@/lib/history";
-import { savedAccount } from "@/lib/xtream";
 import {
   Outlet,
   Link,
@@ -211,7 +210,7 @@ function RootComponent() {
 
   const opened = useRef(false);
   useEffect(() => {
-    if (savedAccount()) startGuide();
+    startGuide();
     // the watch history shared with the other devices (when a home server is set)
     installSync();
     installUpdates();

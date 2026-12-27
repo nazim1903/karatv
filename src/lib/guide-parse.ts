@@ -13,7 +13,7 @@ export function guideKey(s: string): string {
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
     .replace(/ı/g, "i")
-    .replace(/\.tr$/, "")
+    .replace(/\.[a-z]{2}$/, "")
     .replace(/\b(hd|fhd|uhd|4k|sd|tr|tv|raw|backup|yedek)\b/g, "")
     .replace(/[^a-z0-9]/g, "");
 }

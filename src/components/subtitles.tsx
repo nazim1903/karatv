@@ -1,7 +1,7 @@
 import { Captions } from "lucide-react";
 import { SettingsCard } from "@/components/settings-card";
 import { useEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
-import { cueAt, langName, loadCues, sameLang, saveSubPrefs, savedSubPrefs, sortedLangs, useSubtitleList, type Cue, type SubPrefs, type SubRef, type SubSize, DEFAULT_LANG_CHOICES, DEFAULT_SUB_LANG, useSubPrefs } from "@/lib/subtitles";
+import { cueAt, langName, loadCues, sameLang, saveSubPrefs, savedSubPrefs, sortedLangs, useSubtitleList, type Cue, type SubPrefs, type SubRef, type SubSize, LANG_CHOICES, useSubPrefs } from "@/lib/subtitles";
 import { cn } from "@/lib/utils";
 
 /**
@@ -12,7 +12,7 @@ export function useSubtitles(ref: SubRef | undefined, video: RefObject<HTMLVideo
   const list = useSubtitleList(ref);
   const files = list.data ?? [];
   const langs = useMemo(() => sortedLangs(files), [files]);
-  const [prefs, setPrefs] = useState(() => (typeof window === "undefined" ? { lang: DEFAULT_SUB_LANG as string | null, size: "m" as SubSize } : savedSubPrefs()));
+  const [prefs, setPrefs] = useState(() => (typeof window === "undefined" ? { lang: null as string | null, size: "m" as SubSize } : savedSubPrefs()));
   // null = off; undefined = not decided yet (use the remembered language once the list is in)
   const [lang, setLang] = useState<string | null | undefined>(undefined);
   const [version, setVersion] = useState(0);
@@ -95,14 +95,10 @@ const SIZE_LABELS: Record<SubSize, string> = { s: "Small", m: "Medium", l: "Larg
 const SIZE_CHOICES: SubSize[] = ["s", "m", "l"];
 
 /** Settings: the subtitle language every film starts with, and the text size. */
-const MAIN_LANGS = ["rum", "tur", "eng"];
-
 export function SubtitleSettings() {
   const prefs = useSubPrefs();
   const set = (p: Partial<SubPrefs>) => saveSubPrefs({ ...savedSubPrefs(), ...p });
-  const others = DEFAULT_LANG_CHOICES.filter((l) => !MAIN_LANGS.includes(l));
   const [more, setMore] = useState(false);
-  const otherChosen = !!prefs.lang && others.includes(prefs.lang);
   const panel = "rounded-2xl bg-background/40 p-5 portrait:p-4";
   const row = "flex flex-wrap items-center gap-x-5 gap-y-3";
   const label = "text-base font-semibold uppercase tracking-wider text-muted-foreground";
@@ -114,21 +110,19 @@ export function SubtitleSettings() {
           <div className={row}>
             <div className={label}>Language</div>
             <Segmented>
-              {[null, ...MAIN_LANGS].map((l) => (
-                <SegButton key={l ?? "off"} on={prefs.lang === l} onClick={() => set({ lang: l })}>{l ? langName(l) : "Off"}</SegButton>
-              ))}
-              {otherChosen && <SegButton on onClick={() => setMore((m) => !m)}>{langName(prefs.lang as string)}</SegButton>}
+              <SegButton on={!prefs.lang} onClick={() => set({ lang: null })}>Off</SegButton>
+              {prefs.lang && <SegButton on onClick={() => setMore((m) => !m)}>{langName(prefs.lang)}</SegButton>}
             </Segmented>
             <button data-nav onClick={() => setMore((m) => !m)}
               className="tv-focus-flat rounded-xl px-4 py-2 text-lg font-semibold text-muted-foreground">
-              {more ? "▴ Fewer languages" : `▾ More languages (${others.length})`}
+              {more ? "▴ Close the list" : prefs.lang ? "▾ Change language" : "▾ Choose a language"}
             </button>
           </div>
           {more && (
             <div className="mt-3 flex flex-wrap gap-2">
-              {others.map((l) => (
+              {LANG_CHOICES.map((l) => (
                 <button key={l} data-nav aria-pressed={prefs.lang === l} onClick={() => set({ lang: l })}
-                  className={cn("tv-focus-flat rounded-xl px-4 py-2 text-lg font-semibold", prefs.lang === l ? "bg-primary text-primary-foreground" : "bg-secondary/70")}>
+                  className={cn("tv-focus-flat rounded-xl px-3.5 py-1.5 text-lg font-semibold", prefs.lang === l ? "bg-primary text-primary-foreground" : "bg-secondary/70")}>
                   {langName(l)}
                 </button>
               ))}

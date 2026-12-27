@@ -5,7 +5,7 @@ export type Group = (typeof GROUPS)[number];
 export type Channel = {
   id: string; number: number; name: string; short: string; group: string; hue: number;
   /** Real channels from the provider: */
-  logo?: string | null; streamId?: number; epgId?: string | null; groupId?: string;
+  logo?: string | null; streamId?: number; url?: string; epgId?: string | null; groupId?: string;
 };
 export type Programme = { title: string; start: number; end: number; description: string };
 

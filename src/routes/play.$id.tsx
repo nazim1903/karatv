@@ -8,7 +8,7 @@ import { ASPECTS, ASPECT_LABELS, saveAspect, savedAspect, saveVolume, savedVolum
 import { Btn, ScreenControls, VolumeControls } from "@/components/player-controls";
 import { useAccount } from "@/lib/channels";
 import { enterFullscreen, exitFullscreen, toggleFullscreen } from "@/lib/fullscreen";
-import { episodeName, fmtDuration, useSeriesInfo, vodUrl, type Episode } from "@/lib/vod";
+import { episodeName, fmtDuration, useSeriesInfo, useVodUrl, type Episode } from "@/lib/vod";
 import { isFinished, saveUpNext, saveWatched, startOf } from "@/lib/history";
 
 /** A film or episode from the IPTV provider. `from`: start here (seconds), else where you stopped. */
@@ -57,7 +57,7 @@ function VodPlayer() {
   const account = useAccount();
   const isEpisode = id.startsWith("e-");
   const realId = id.slice(2);
-  const src = account ? vodUrl(account, isEpisode ? "episode" : "film", realId, search.ext) : null;
+  const { src, missing } = useVodUrl(account, isEpisode ? "episode" : "film", realId, search.ext);
 
   const video = useRef<HTMLVideoElement>(null);
   const [time, setTime] = useState(0);
@@ -65,6 +65,9 @@ function VodPlayer() {
   const [paused, setPaused] = useState(false);
   const [state, setState] = useState<"starting" | "playing" | "waiting" | "error">("starting");
   const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    if (missing) setState("error");
+  }, [missing]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // subtitles: found online by the title (the ones inside the files can't be read by a browser)
   const subs = useSubtitles(search.subs, video);
@@ -358,7 +361,8 @@ function VodPlayer() {
     const want = sameLang(sortedLangs(files), prefs.lang);
     const pick = [
       ...files.filter((f) => f.lang === want).slice(0, 3),
-      ...files.filter((f) => f.lang !== want && (f.lang === "tur" || f.lang === "eng")).slice(0, 3),
+      // and one in every other language, by name
+      ...sortedLangs(files).filter((l) => l !== want).flatMap((l) => files.filter((f) => f.lang === l).slice(0, 1)),
     ];
     const start = search.from ?? startOf(id);
     playNative({

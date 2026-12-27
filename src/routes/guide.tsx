@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { ChooseGroups } from "@/components/choose-groups";
 import { useEffect, useState } from "react";
 import { CategoryColumn, ChannelLogo, usePortrait } from "@/components/tv";
 import { CHANNELS, fmtTime, getSchedule, type Channel } from "@/lib/data";
@@ -26,7 +27,8 @@ const HOURS = 4;
 
 function Guide() {
   const now = useNow();
-  const { source, channels, groups } = useChannels();
+  const { source, channels, groups, choose } = useChannels();
+  if (choose) return <ChooseGroups />;
   if (source === "live") return <LiveGuide now={now} channels={channels} groups={groups} />;
   return (
     <div className="flex h-screen flex-col p-10 portrait:h-full">

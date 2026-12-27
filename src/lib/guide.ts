@@ -1,17 +1,33 @@
 import { useSyncExternalStore } from "react";
 import type { Channel } from "./data";
+import { downloadText } from "./download";
 import { guideKey, parseXmltv, type GuideProgramme, type GuideTable } from "./guide-parse";
 
 /**
- * The TV guide. The provider sends none, so it comes from free public guides for Turkey; it is
- * matched to the channels by their guide id and their name. Inside the Fire Stick app the app
- * downloads and unpacks the guide files (about once every 12 hours); the page reads them and
- * a background worker turns them into a small table.
+ * The TV guide: the playlist's own guide when it names one, and free public guides for the
+ * countries of the groups you chose. Matched to the channels by their guide id and their name.
+ * Inside the app, the app downloads and unpacks the files (about once every 12 hours); the page
+ * reads them and a background worker turns them into a small table.
  */
-export const GUIDE_SOURCES = [
-  "https://epgshare01.online/epgshare01/epg_ripper_TR1.xml.gz",
-  "https://iptv-epg.org/files/epg-tr.xml.gz",
-];
+const EPG = (f: string) => `https://epgshare01.online/epgshare01/epg_ripper_${f}.xml.gz`;
+const BY_COUNTRY: Record<string, string[]> = {
+  TR: [EPG("TR1"), "https://iptv-epg.org/files/epg-tr.xml.gz"],
+  EXYU: [EPG("RS1"), EPG("HR1"), EPG("BA1")], EY: [EPG("RS1"), EPG("HR1"), EPG("BA1")],
+  US: [EPG("US2")], CA: [EPG("CA2")], BE: [EPG("BE2")],
+  ...Object.fromEntries(["UK", "DE", "FR", "IT", "ES", "NL", "RO", "GR", "PL", "SE", "PT", "IN", "AU", "CH", "AT", "DK", "NO", "FI", "HU", "CZ", "SK", "BG", "AL"]
+    .map((c) => [c, [EPG(`${c}1`)]])),
+};
+/** Guide files are big: a small TV stick can only take a few. */
+const MOST = 4;
+let sources: string[] = [];
+
+/** Which guides to use: called when the playlist or the chosen groups change. */
+export function setGuideFrom(countries: string[], own: string[]): void {
+  const next = [...new Set([...own, ...countries.flatMap((c) => BY_COUNTRY[c] ?? [])])].slice(0, MOST);
+  if (next.join() === sources.join()) return;
+  sources = next;
+  if (started) reload();
+}
 const REFRESH = 6 * 3600_000;
 
 let table: GuideTable = {};
@@ -35,34 +51,6 @@ export function guideFor(ch: Channel): GuideProgramme[] {
     if (list) return list;
   }
   return [];
-}
-
-type Bridge = { guide?(id: string, url: string): void };
-let nextId = 0;
-const waiting = new Map<string, (r: { path?: string; error?: string }) => void>();
-
-/** One guide file as text: inside the app the app fetches and unpacks it; elsewhere fetch (if the site allows). */
-async function guideText(url: string): Promise<string> {
-  const b = (window as unknown as { KaraTVNative?: Bridge }).KaraTVNative;
-  if (b?.guide) {
-    const w = window as unknown as { __karatvGuide?: (id: string, r: { path?: string; error?: string }) => void };
-    w.__karatvGuide ??= (id, r) => {
-      waiting.get(id)?.(r);
-      waiting.delete(id);
-    };
-    const id = String(++nextId);
-    const path = await new Promise<string>((resolve, reject) => {
-      waiting.set(id, (r) => (r.path ? resolve(r.path) : reject(new Error(r.error ?? "guide failed"))));
-      b.guide!(id, url);
-    });
-    return (await fetch(path)).text();
-  }
-  const buf = new Uint8Array(await (await fetch(url)).arrayBuffer());
-  if (buf[0] === 0x1f && buf[1] === 0x8b) {
-    const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"));
-    return new Response(stream).text();
-  }
-  return new TextDecoder().decode(buf);
 }
 
 function parseHere(texts: string[], now: number): GuideTable {
@@ -93,18 +81,43 @@ function parseInBackground(texts: string[], now: number): Promise<GuideTable> {
 }
 
 let started = false;
-/** Loads the guide a few seconds after start-up, then every 6 hours (only with a playlist saved). */
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+async function load() {
+  const from = sources;
+  let read = 0;
+  const next: GuideTable = {};
+  // one after the other: several big files at once are too much for a TV stick
+  for (const url of from) {
+    try {
+      const t = await parseInBackground([await downloadText(url, 12 * 60)], Date.now());
+      for (const k of Object.keys(t)) next[k] ??= t[k] as GuideProgramme[];
+      read++;
+      if (from !== sources) return;
+      // show each guide as soon as it is in
+      if (version === 0 || Object.keys(table).length === 0 || read === from.length) publish(next);
+    } catch {
+      /* that guide is not there today */
+    }
+  }
+  if (from !== sources || (from.length > 0 && read === 0)) return;
+  if (read !== from.length || read === 0) publish(next);
+}
+function publish(t: GuideTable) {
+  table = { ...t };
+  version++;
+  listeners.forEach((fn) => fn());
+}
+/** A few seconds later: several groups are often switched on one after the other. */
+function reload() {
+  clearTimeout(timer);
+  timer = setTimeout(() => void load().catch(() => undefined), 4000);
+}
+
+/** Loads the guide a few seconds after start-up, then every 6 hours. */
 export function startGuide(): void {
   if (started || typeof window === "undefined") return;
   started = true;
-  const load = async () => {
-    const texts = (await Promise.allSettled(GUIDE_SOURCES.map(guideText)))
-      .flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-    if (texts.length === 0) return;
-    table = await parseInBackground(texts, Date.now());
-    version++;
-    listeners.forEach((fn) => fn());
-  };
-  setTimeout(() => void load().catch(() => undefined), 4000);
+  reload();
   setInterval(() => void load().catch(() => undefined), REFRESH);
 }
