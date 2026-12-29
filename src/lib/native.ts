@@ -66,7 +66,7 @@ export function onNativeDone(fn: (d: Done) => void): () => void {
 export function installNativeResults(): void {
   if (typeof window === "undefined") return;
   (window as unknown as { __karatvPlayerDone: (d: Done) => boolean }).__karatvPlayerDone = (d) => {
-    if (d.meta && d.dur > 0) saveWatched({ ...d.meta, key: d.key, pos: d.pos, dur: d.dur, at: Date.now() });
+    if (d.meta && d.dur > 0) saveWatched({ ...d.meta, key: d.key, pos: d.pos, dur: d.dur, at: Date.now() }, d.action === "next");
     if (d.action !== "restore" && d.action !== "progress") listener?.(d);
     return true;
   };

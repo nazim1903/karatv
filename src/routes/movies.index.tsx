@@ -165,8 +165,11 @@ function Movies() {
         {inContinue && (
           <div className="grid grid-cols-6 gap-x-8 gap-y-10">
             {started.map((w) => (
-              <Link key={w.key} to="/play/$id" params={{ id: w.key }}
-                search={resumeSearch(w)} onClick={() => opened(w.key)} {...(backTo === w.key ? { "data-autofocus": "" } : {})}
+              // a series opens its page (Resume is in focus): the episodes, what you watched and where you are
+              <Link key={w.key} {...(w.seriesId
+                ? { to: "/movies/$id" as const, params: { id: `s-${w.seriesId}` } }
+                : { to: "/play/$id" as const, params: { id: w.key }, search: resumeSearch(w) })}
+                onClick={() => opened(w.key)} {...(backTo === w.key ? { "data-autofocus": "" } : {})}
                 data-nav className="tv-focus rounded-2xl">
                 <VodPoster name={w.title} poster={w.poster} />
                 <div className="mt-3 line-clamp-2 min-h-[2.5em] text-2xl font-semibold leading-tight">{w.title}</div>

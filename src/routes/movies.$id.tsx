@@ -245,8 +245,8 @@ function Series({ id }: { id: string }) {
                   </div>
                   {done ? (
                     <span className="shrink-0 text-xl font-bold text-emerald-400">✓ Watched</span>
-                  ) : isNext ? (
-                    <span className="shrink-0 text-xl font-bold text-primary">{started ? "Resume" : "Up next"}</span>
+                  ) : isNext || started ? (
+                    <span className="shrink-0 text-xl font-bold">{started && w ? `${Math.max(1, Math.round((w.dur - w.pos) / 60))} min left` : "Up next"}</span>
                   ) : (
                     e.durationMin && <span className="shrink-0 text-xl opacity-70">{e.durationMin} min</span>
                   )}

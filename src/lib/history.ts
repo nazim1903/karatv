@@ -101,16 +101,21 @@ export function startOf(key: string): number {
   return w && !w.done && !w.upNext ? Math.max(0, w.pos - 5) : 0;
 }
 
-/** Counted as finished: the last 3 minutes (the credits), or 95 %. */
-export const isFinished = (pos: number, dur: number) => dur > 0 && (pos > dur - 180 || pos / dur > 0.95);
+/**
+ * Counted as finished. A film: the last 3 minutes (the credits), or 95 %. An episode: only its last
+ * minute, so that stopping just before the ending doesn't skip to the next one — unless you went
+ * on to the next episode yourself (`wentOn`), then the credits count as finished too.
+ */
+export const isFinished = (key: string, pos: number, dur: number, wentOn = false) =>
+  dur > 0 && (key.startsWith("e-") && !wentOn ? pos > dur - 60 : pos > dur - 180 || pos / dur > 0.95);
 
 /** Saved while playing (every 10 s, on pause and on leaving). */
-export function saveWatched(w: Omit<Watched, "done" | "upNext" | "gone" | "marked">): void {
+export function saveWatched(w: Omit<Watched, "done" | "upNext" | "gone" | "marked">, wentOn = false): void {
   if (!ours(w.key)) return;
   const all = readAll();
   const before = all[w.key];
   const changed: string[] = [];
-  if (isFinished(w.pos, w.dur)) {
+  if (isFinished(w.key, w.pos, w.dur, wentOn)) {
     if (!before?.done) {
       all[w.key] = { ...w, pos: w.dur, done: true };
       changed.push(w.key);

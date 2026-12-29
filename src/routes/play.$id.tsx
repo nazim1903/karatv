@@ -171,9 +171,9 @@ function VodPlayer() {
   const nextRef = useRef<{ ep: Episode; title: string } | null>(null);
   nextRef.current = next && search.series ? { ep: next, title: nextTitle } : null;
   /** After the end of an episode: the next one waits in "continue watching". */
-  const keepNext = useCallback((pos: number, dur: number) => {
+  const keepNext = useCallback((pos: number, dur: number, wentOn: boolean) => {
     const n = nextRef.current;
-    if (!n || !isFinished(pos, dur)) return;
+    if (!n || !isFinished(id, pos, dur, wentOn)) return;
     saveUpNext({
       key: `e-${n.ep.id}`,
       at: Date.now() + 1,
@@ -183,10 +183,13 @@ function VodPlayer() {
       ...(meta.current.series ? { seriesId: meta.current.series } : {}),
       ...(meta.current.subs ? { subs: { ...meta.current.subs, season: n.ep.season, episode: n.ep.number } } : {}),
     });
-  }, []);
+  }, [id]);
+  /** The episode you left for the next one (its credits count as watched). */
+  const leftForNext = useRef<string | null>(null);
   const save = useCallback(() => {
     const el = video.current;
     if (!el || !Number.isFinite(el.duration) || el.duration <= 0) return;
+    const wentOn = leftForNext.current === id;
     saveWatched({
       key: id,
       pos: el.currentTime,
@@ -197,8 +200,8 @@ function VodPlayer() {
       ext: meta.current.ext,
       ...(meta.current.series ? { seriesId: meta.current.series } : {}),
       ...(meta.current.subs ? { subs: meta.current.subs } : {}),
-    });
-    keepNext(el.currentTime, el.duration);
+    }, wentOn);
+    keepNext(el.currentTime, el.duration, wentOn);
   }, [id, keepNext]);
   useEffect(() => {
     const t = setInterval(save, 10_000);
@@ -210,6 +213,7 @@ function VodPlayer() {
 
   const playNext = useCallback(() => {
     if (!next || !search.series) return;
+    leftForNext.current = id;
     save();
     void navigate({
       to: "/play/$id",
@@ -223,7 +227,7 @@ function VodPlayer() {
       },
       replace: true,
     });
-  }, [next, search.series, search.poster, search.subs, seriesName, navigate, save]);
+  }, [next, search.series, search.poster, search.subs, seriesName, navigate, save, id]);
 
   // the "next episode" card: the last 30 s of an episode, counting down 10 s (Back hides it)
   const [dismissed, setDismissed] = useState(false);
@@ -388,7 +392,7 @@ function VodPlayer() {
     () =>
       onNativeDone((d) => {
         if (d.key !== id) return;
-        keepNext(d.pos, d.dur);
+        keepNext(d.pos, d.dur, d.action === "next");
         if (d.action === "next") playNext();
         else goBack();
       }),
