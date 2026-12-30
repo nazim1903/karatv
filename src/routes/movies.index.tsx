@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { CategoryColumn, Progress, VodPoster } from "@/components/tv";
 import { chosenGroupIds, useAccount, useGroupChoice } from "@/lib/channels";
 import { groupLabels } from "@/lib/xtream";
-import { cleanTitle, useCategories, useTitlesIn, type VodKind } from "@/lib/vod";
+import { cleanTitle, useCategories, useTitlesIn, type FilmItem, type SeriesItem, type VodKind } from "@/lib/vod";
 import { resumeSearch, useContinueWatching, type Watched } from "@/lib/history";
 import { cn } from "@/lib/utils";
 import { focusEl, useFocusWhenLoaded } from "@/lib/spatial-nav";
@@ -28,6 +28,8 @@ export const Route = createFileRoute("/movies/")({
 
 const TAB_LABELS: Record<VodKind, string> = { films: "Films", series: "Series" };
 const PAGE = 48;
+/** A long list grows by a few rows at a time, before you reach its end (all at once froze the Fire Stick). */
+const MORE = 18;
 /** The left list's own entry for what you started (not a provider category). */
 const CONTINUE = "continue";
 
@@ -72,19 +74,22 @@ function Movies() {
   // the title you opened last in this category gets the focus again (and stays loaded)
   const backTo = place.title && place.tab === tab && place.cat?.[tab] === (inContinue ? CONTINUE : cat) ? place.title : null;
   const [limit, setLimit] = useState(() => Math.max(PAGE, place.shown ?? 0));
-  const first = useRef(true);
+  // another list starts short again; the one you come Back to keeps its length (its category is only
+  // known a moment after the page opens)
+  const listShown = useRef<string | null>(null);
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    setLimit(PAGE);
+    if (!inContinue && !cat) return;
+    const now = `${tab} ${inContinue ? CONTINUE : cat}`;
+    if (listShown.current !== null && listShown.current !== now) setLimit(PAGE);
+    listShown.current = now;
   }, [tab, cat, inContinue]);
   useEffect(() => {
     if (!cats.data) return;
     savePlace({ tab, cat: { ...readPlace().cat, [tab]: inContinue ? CONTINUE : (cat ?? undefined) } });
   }, [tab, cat, inContinue, cats.data]);
-  const opened = (key: string) => savePlace({ title: key, shown: limit });
+  const shownNow = useRef(limit);
+  shownNow.current = limit;
+  const opened = useCallback((key: string) => savePlace({ title: key, shown: shownNow.current }), []);
   useFocusWhenLoaded(!!backTo && (inContinue || !!titles.data));
 
   // OK on a category opens it and goes into its titles once they are there
@@ -104,6 +109,25 @@ function Movies() {
     }, 50);
     return () => clearTimeout(t);
   }, [goIn, ready, cat, inContinue]);
+
+  // near the end of the titles shown: add the next rows — as the remote moves (at once, so quick
+  // presses don't reach the end first), and as the page scrolls (touch, mouse)
+  const list = titles.data ?? [];
+  const content = useRef<HTMLDivElement>(null);
+  const end = useRef<HTMLDivElement>(null);
+  const more = list.length > limit;
+  useEffect(() => {
+    const el = end.current;
+    if (!more || !el) return;
+    const watch = new IntersectionObserver((seen) => seen.some((s) => s.isIntersecting) && setLimit(limit + MORE), {
+      root: content.current,
+      rootMargin: "0px 0px 1500px 0px",
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [more, limit]);
+
+  const reached = useCallback((i: number) => setLimit((n) => (i >= n - MORE ? n + MORE : n)), []);
 
   const tabs = (
     <div className="mb-6 grid grid-cols-2 gap-3 portrait:[&>button]:px-5 portrait:[&>button]:py-2.5">
@@ -129,7 +153,6 @@ function Movies() {
     );
   }
 
-  const list = titles.data ?? [];
   return (
     <div className="flex h-screen portrait:h-full portrait:flex-col">
       <CategoryColumn>
@@ -158,7 +181,7 @@ function Movies() {
         ))}
       </CategoryColumn>
 
-      <div data-content className="no-scrollbar flex-1 scroll-py-10 overflow-y-auto p-10 portrait:min-h-0">
+      <div ref={content} data-content className="no-scrollbar flex-1 scroll-py-10 overflow-y-auto p-10 portrait:min-h-0">
         <h1 className="mb-8 text-3xl font-black text-muted-foreground portrait:mb-4 portrait:text-2xl">
           {TAB_LABELS[tab]} · <span className="text-foreground">{inContinue ? "Continue watching" : (labels.get(shown.find((c) => c.id === cat)?.name ?? "") ?? "")}</span>
         </h1>
@@ -189,27 +212,31 @@ function Movies() {
         {titles.error && <p className="text-3xl text-destructive">This category could not load. Pick it again to retry.</p>}
         {titles.data && list.length === 0 && <p className="text-3xl text-muted-foreground">Nothing in this category.</p>}
         <div className="grid grid-cols-6 gap-x-8 gap-y-10">
-          {list.slice(0, limit).map((t) => (
-            <Link key={t.id} to="/movies/$id" params={{ id: `${t.kind === "film" ? "f" : "s"}-${t.id}` }} data-nav className="tv-focus rounded-2xl"
-              onClick={() => opened(String(t.id))} {...(backTo === String(t.id) ? { "data-autofocus": "" } : {})}>
-              <VodPoster name={cleanTitle(t.name)} poster={t.poster} />
-              <div className="mt-3 line-clamp-2 min-h-[2.5em] text-2xl font-semibold leading-tight">{cleanTitle(t.name)}</div>
-              <div className="mt-1 text-xl text-muted-foreground">
-                {[t.year, t.rating ? `★ ${t.rating.toFixed(1)}` : null].filter(Boolean).join(" · ") || " "}
-              </div>
-            </Link>
+          {list.slice(0, limit).map((t, i) => (
+            <TitleCard key={t.id} t={t} i={i} reached={reached} opened={opened} back={backTo === String(t.id)} />
           ))}
         </div>
-        {list.length > limit && (
-          <button data-nav onClick={() => setLimit((n) => n + PAGE)}
-            className="tv-focus mt-10 rounded-2xl bg-secondary px-10 py-5 text-2xl font-bold">
-            Show more ({list.length - limit} left)
-          </button>
-        )}
+        {more && <div ref={end} className="h-px" />}
       </div>
     </div>
   );
 }
+
+/** One title. Kept as it is while the list around it grows. */
+const TitleCard = memo(function TitleCard({ t, i, reached, opened, back }: {
+  t: FilmItem | SeriesItem; i: number; reached: (i: number) => void; opened: (key: string) => void; back: boolean;
+}) {
+  return (
+    <Link to="/movies/$id" params={{ id: `${t.kind === "film" ? "f" : "s"}-${t.id}` }} data-nav className="tv-focus rounded-2xl"
+      onFocus={() => reached(i)} onClick={() => opened(String(t.id))} {...(back ? { "data-autofocus": "" } : {})}>
+      <VodPoster name={cleanTitle(t.name)} poster={t.poster} />
+      <div className="mt-3 line-clamp-2 min-h-[2.5em] text-2xl font-semibold leading-tight">{cleanTitle(t.name)}</div>
+      <div className="mt-1 text-xl text-muted-foreground">
+        {[t.year, t.rating ? `★ ${t.rating.toFixed(1)}` : null].filter(Boolean).join(" · ") || " "}
+      </div>
+    </Link>
+  );
+});
 
 /** Films you started; for each series, the episode to carry on with (useContinueWatching keeps one per series). */
 function continueOf(all: Watched[], tab: VodKind): Watched[] {

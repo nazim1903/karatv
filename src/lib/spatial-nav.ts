@@ -83,7 +83,7 @@ export const movedByUser = () => userMoved;
 export function focusFirst(root: ParentNode = document) {
   userMoved = false;
   const el = root.querySelector<HTMLElement>("[data-autofocus]") ?? root.querySelector<HTMLElement>(SEL);
-  if (el) focusEl(el);
+  if (el) focusEl(el, true); // a page opens at its place, it doesn't slide there
 }
 
 export function moveFocus(dir: Dir, instant = false) {

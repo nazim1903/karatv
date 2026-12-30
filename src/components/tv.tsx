@@ -197,6 +197,9 @@ export function CategoryColumn({ width = "w-96", children }: { width?: string; c
   );
 }
 
+/** The provider links to big TMDB posters (600 × 900); a smaller one fills the same place and saves the TV's memory. */
+export const smallPoster = (url: string) => url.replace(/^(https?:\/\/image\.tmdb\.org\/t\/p\/)(?:original|w5\d\d|w6\d\d|w7\d\d|w1\d{3})[^/]*\//, "$1w342/");
+
 /** A real film or series poster (the provider's picture), with the name on a colour if it has none. */
 export function VodPoster({ name, poster, className }: { name: string; poster: string | null; className?: string }) {
   const [broken, setBroken] = useState(false);
@@ -208,7 +211,7 @@ export function VodPoster({ name, poster, className }: { name: string; poster: s
       style={poster && !broken ? undefined : { background: `radial-gradient(circle at 30% 20%, oklch(0.6 0.15 ${hue}), oklch(0.28 0.1 ${hue + 40}) 70%)` }}
     >
       {poster && !broken ? (
-        <img src={poster} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="absolute inset-0 h-full w-full object-cover" />
+        <img src={smallPoster(poster)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="absolute inset-0 h-full w-full object-cover" />
       ) : (
         <span className="relative p-4 text-2xl font-extrabold leading-tight">{name}</span>
       )}
